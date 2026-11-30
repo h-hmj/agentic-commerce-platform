@@ -10,7 +10,11 @@ from typing import Any
 
 from agentic_commerce_platform.domain.errors import EcommercePlatformError
 from agentic_commerce_platform.domain.models import AgentResult
+from agentic_commerce_platform.domain.trace_models import AgentExecutionTrace
 from agentic_commerce_platform.infrastructure.observability.logging import agent_log_context
+from agentic_commerce_platform.infrastructure.observability.trace_recorder import (
+    TraceRecorder,
+)
 
 __all__ = ["BaseAgent"]
 
@@ -34,6 +38,7 @@ class BaseAgent(ABC):
         timeout_seconds: float = 30.0,
         max_retries: int = 0,
         retry_backoff_seconds: float = 0.0,
+        trace_recorder: TraceRecorder | None = None,
     ) -> None:
         """Initialize the agent.
 
@@ -60,6 +65,7 @@ class BaseAgent(ABC):
         self.timeout_seconds = float(timeout_seconds)
         self.max_retries = max_retries
         self.retry_backoff_seconds = float(retry_backoff_seconds)
+        self._trace_recorder = trace_recorder
 
     async def run(self, **kwargs: Any) -> AgentResult:
         """Execute the agent and always return a structured result for failures.
@@ -77,14 +83,18 @@ class BaseAgent(ABC):
         """
         started_at = time.perf_counter()
         max_attempts = self.max_retries + 1
+        trace = self._start_trace(kwargs)
 
         with agent_log_context(self.name):
             logger.info("agent_started", extra={"attempt": 1})
 
             for attempt in range(1, max_attempts + 1):
+                trace_kwargs = dict(kwargs)
+                if trace is not None:
+                    trace_kwargs["_trace"] = trace
                 try:
                     raw_result = await asyncio.wait_for(
-                        self.execute(**kwargs),
+                        self.execute(**trace_kwargs),
                         timeout=self.timeout_seconds,
                     )
                     if not isinstance(raw_result, AgentResult):
@@ -100,21 +110,36 @@ class BaseAgent(ABC):
                     if self._can_retry(exc, attempt, max_attempts):
                         await self._handle_retry(exc, attempt)
                         continue
-                    return self._failure_result(error, started_at, exc, attempt)
+                    return self._failure_result(
+                        error,
+                        started_at,
+                        exc,
+                        attempt,
+                        trace=trace,
+                        status="timeout",
+                    )
                 except Exception as exc:
                     error = self._format_error(exc)
                     if self._can_retry(exc, attempt, max_attempts):
                         await self._handle_retry(exc, attempt)
                         continue
-                    return self._failure_result(error, started_at, exc, attempt)
+                    return self._failure_result(
+                        error,
+                        started_at,
+                        exc,
+                        attempt,
+                        trace=trace,
+                    )
 
                 latency_ms = (time.perf_counter() - started_at) * 1000.0
                 result = raw_result.model_copy(
                     update={
                         "agent_name": self.name,
                         "latency_ms": latency_ms,
+                        "trace_id": trace.trace_id if trace is not None else None,
                     }
                 )
+                self._finish_trace(trace, result, latency_ms)
                 if result.success:
                     logger.info(
                         "agent_completed",
@@ -170,8 +195,11 @@ class BaseAgent(ABC):
         started_at: float,
         exc: BaseException,
         attempt: int,
+        *,
+        trace: AgentExecutionTrace | None = None,
+        status: str = "failed",
     ) -> AgentResult:
-        """Log a terminal failure and build a structured failed result."""
+        """Log a terminal failure, finish its trace, and build a safe result."""
         latency_ms = (time.perf_counter() - started_at) * 1000.0
         extra: dict[str, Any] = {
             "attempt": attempt,
@@ -185,13 +213,72 @@ class BaseAgent(ABC):
             extra=extra,
             exc_info=(type(exc), exc, exc.__traceback__),
         )
+        if self._trace_recorder is not None and trace is not None:
+            self._trace_recorder.finish_agent(
+                trace,
+                status=status,
+                output_summary={},
+                latency_ms=latency_ms,
+                error_type=type(exc).__name__,
+                error_message=error,
+                warnings=[],
+            )
         return AgentResult(
             agent_name=self.name,
             success=False,
             latency_ms=latency_ms,
             error=error,
             confidence=None,
+            trace_id=trace.trace_id if trace is not None else None,
             data={},
+        )
+
+    def _start_trace(self, kwargs: dict[str, Any]) -> AgentExecutionTrace | None:
+        """Create an execution trace with provider and request context."""
+        if self._trace_recorder is None:
+            return None
+        request = kwargs.get("request")
+        user_id = kwargs.get("_user_id") or getattr(request, "user_id", None)
+        workflow_id = kwargs.get("_workflow_id")
+        if workflow_id is None:
+            workflow_id = kwargs.get("request_id")
+        input_summary = {
+            key: value for key, value in kwargs.items() if not key.startswith("_")
+        }
+        provider = getattr(self, "_llm_provider", None)
+        is_mock = bool(getattr(provider, "is_mock", False))
+        is_real = provider is not None and not is_mock
+        return self._trace_recorder.start_agent(
+            agent_name=self.name,
+            request_id=str(workflow_id) if workflow_id else None,
+            user_id=str(user_id) if user_id else None,
+            input_summary=input_summary,
+            used_mock_llm=is_mock,
+            used_real_llm=is_real,
+        )
+
+    def _finish_trace(
+        self,
+        trace: AgentExecutionTrace | None,
+        result: AgentResult,
+        latency_ms: float,
+    ) -> None:
+        """Finish a trace from the structured result without changing the result."""
+        if self._trace_recorder is None or trace is None:
+            return
+        data = result.data if isinstance(result.data, dict) else {}
+        data_source = data.get("data_source") or data.get("source")
+        warnings = data.get("warnings", [])
+        status = "success" if result.success else "failed"
+        self._trace_recorder.finish_agent(
+            trace,
+            status=status,
+            output_summary=data,
+            latency_ms=latency_ms,
+            error_type=None if result.success else "AgentResultFailure",
+            error_message=result.error,
+            warnings=[str(item) for item in warnings] if isinstance(warnings, list) else [],
+            data_source=str(data_source) if data_source is not None else None,
         )
 
     @staticmethod

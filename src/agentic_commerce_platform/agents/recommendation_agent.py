@@ -17,6 +17,9 @@ from agentic_commerce_platform.domain.enums import (
 )
 from agentic_commerce_platform.domain.models import AgentResult, Product
 from agentic_commerce_platform.infrastructure.llm.base import LLMProvider
+from agentic_commerce_platform.infrastructure.observability.trace_recorder import (
+    TraceRecorder,
+)
 
 __all__ = ["RecommendationAgent"]
 
@@ -46,12 +49,17 @@ class RecommendationAgent(BaseAgent):
         self,
         llm_provider: LLMProvider,
         *,
+        trace_recorder: TraceRecorder | None = None,
         name: str = "recommendation_agent",
         timeout_seconds: float = 5.0,
     ) -> None:
         """Initialize the agent with the uniform LLM dependency."""
         self._llm_provider = llm_provider
-        super().__init__(name=name, timeout_seconds=timeout_seconds)
+        super().__init__(
+            name=name,
+            timeout_seconds=timeout_seconds,
+            trace_recorder=trace_recorder,
+        )
 
     async def execute(self, **kwargs: Any) -> AgentResult:
         """Rank candidates from a :class:`RecommendationInput` request."""

@@ -120,7 +120,13 @@ class Settings(BaseSettings):
         default="mock-llm-v1",
         min_length=1,
         max_length=100,
-        description="Model identifier passed to a future provider adapter.",
+        description="Provider model identifier. Set explicitly for real providers.",
+    )
+    llm_timeout_seconds: float = Field(
+        default=20.0,
+        gt=0,
+        le=120.0,
+        description="Timeout for a single real LLM request.",
     )
 
     # Phase-four persistence, memory, and retrieval configuration.
@@ -258,11 +264,11 @@ class Settings(BaseSettings):
     @field_validator("llm_provider")
     @classmethod
     def validate_llm_provider(cls, value: str) -> str:
-        """Only allow providers implemented in the current phase."""
+        """Allow the offline mock and the OpenAI-compatible adapter."""
         normalized = value.strip().lower()
-        if normalized != "mock":
+        if normalized not in {"mock", "openai_compatible"}:
             raise ValueError(
-                "the current phase supports only the 'mock' LLM provider; "
+                "llm_provider must be 'mock' or 'openai_compatible'; "
                 f"got {normalized!r}"
             )
         return normalized

@@ -42,6 +42,11 @@ class WorkflowRecommendationResponse(PlatformModel):
     retrieval_source: str | None = Field(default=None, max_length=64)
     embedding_provider: str | None = Field(default=None, max_length=100)
     memory_source: str | None = Field(default=None, max_length=32)
+    trace_ids: list[str] = Field(
+        default_factory=list,
+        max_length=20,
+        description="In-memory execution trace IDs for GET /api/v1/traces/{id}.",
+    )
     llm_provider: str = Field(default="mock", min_length=1, max_length=32)
     messages: list[str] = Field(default_factory=list)
 

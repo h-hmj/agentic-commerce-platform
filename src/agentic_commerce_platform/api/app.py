@@ -15,7 +15,14 @@ from agentic_commerce_platform.api.composition import (
 )
 from agentic_commerce_platform.api.exception_handlers import register_exception_handlers
 from agentic_commerce_platform.api.middleware import install_request_middleware
-from agentic_commerce_platform.api.routes import catalog, health, recommendation, retrieval, users
+from agentic_commerce_platform.api.routes import (
+    catalog,
+    health,
+    recommendation,
+    retrieval,
+    traces,
+    users,
+)
 from agentic_commerce_platform.infrastructure.llm import build_llm_provider
 from agentic_commerce_platform.infrastructure.observability.logging import configure_logging
 from agentic_commerce_platform.services.recommendation_service import RecommendationService
@@ -80,6 +87,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.profile_service = resources.profile_service
     application.state.memory_service = resources.memory_service
     application.state.retrieval_service = resources.retrieval_service
+    application.state.trace_store = resources.trace_store
 
     register_exception_handlers(application)
     install_request_middleware(application)
@@ -88,6 +96,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(catalog.router, prefix="/api/v1")
     application.include_router(users.router, prefix="/api/v1")
     application.include_router(retrieval.router, prefix="/api/v1")
+    application.include_router(traces.router, prefix="/api/v1")
 
     logger.info("application_initialized")
     return application

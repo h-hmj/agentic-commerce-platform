@@ -25,6 +25,7 @@ __all__ = [
     "EmbeddingProvider",
     "InventoryRepository",
     "MemoryStore",
+    "ProfileQueryPort",
     "RetrievalPort",
     "UserBehaviorRepository",
     "UserProfileRepository",
@@ -208,6 +209,24 @@ class MemoryStore(Protocol):
 
     async def close(self) -> None:
         """Release backend resources."""
+        ...
+
+
+@runtime_checkable
+class ProfileQueryPort(Protocol):
+    """Narrow profile contract consumed by tools without importing services."""
+
+    async def get_or_build_profile(
+        self,
+        user_id: str,
+        *,
+        explicit_input: Any | None = None,
+    ) -> UserProfileOutput:
+        """Return a profile for a user."""
+        ...
+
+    async def has_known_user_data(self, user_id: str) -> bool:
+        """Return whether behavior, cache, or a persisted profile exists."""
         ...
 
 

@@ -166,6 +166,8 @@ class WorkflowNodes:
                 self._profile_agent,
                 request,
                 UserProfileOutput,
+                workflow_id=state.get("request_id"),
+                user_id=state.get("user_id"),
             )
             updates = RecommendationWorkflowState(
                 user_profile_input=request,
@@ -208,6 +210,8 @@ class WorkflowNodes:
                 self._catalog_agent,
                 request,
                 CatalogOutput,
+                workflow_id=state.get("request_id"),
+                user_id=state.get("user_id"),
             )
             updates = RecommendationWorkflowState(
                 catalog_input=request,
@@ -278,6 +282,8 @@ class WorkflowNodes:
                 self._recommendation_agent,
                 request,
                 RecommendationOutput,
+                workflow_id=state.get("request_id"),
+                user_id=state.get("user_id"),
             )
             updates["agent_results"] = {result.agent_name: result}
             if failure or output is None:
@@ -327,6 +333,8 @@ class WorkflowNodes:
                 self._inventory_agent,
                 request,
                 InventoryOutput,
+                workflow_id=state.get("request_id"),
+                user_id=state.get("user_id"),
             )
             updates["agent_results"] = {result.agent_name: result}
             if failure or output is None:
@@ -401,6 +409,8 @@ class WorkflowNodes:
                 self._marketing_agent,
                 request,
                 MarketingOutput,
+                workflow_id=state.get("request_id"),
+                user_id=state.get("user_id"),
             )
             updates["agent_results"] = {result.agent_name: result}
             if failure or output is None:
@@ -472,6 +482,9 @@ class WorkflowNodes:
         agent: BaseAgent,
         request: BaseModel,
         output_type: type[_OutputT],
+        *,
+        workflow_id: str | None = None,
+        user_id: str | None = None,
     ) -> tuple[AgentResult, _OutputT | None, str]:
         """Invoke an agent and validate its structured output.
 
@@ -481,7 +494,11 @@ class WorkflowNodes:
             The caller decides the safe workflow fallback.
         """
         try:
-            result = await agent.run(request=request)
+            result = await agent.run(
+                request=request,
+                _workflow_id=workflow_id,
+                _user_id=user_id,
+            )
         except Exception as exc:
             logger.exception(
                 "workflow_agent_raised",

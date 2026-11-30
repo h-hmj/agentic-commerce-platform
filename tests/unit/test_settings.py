@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,7 @@ def test_development_defaults_require_no_external_configuration(
     assert settings.llm_api_key.get_secret_value() == ""
     assert settings.llm_base_url is None
     assert settings.llm_model == "mock-llm-v1"
+    assert settings.llm_timeout_seconds == 20.0
     assert settings.database_url == "sqlite:///./data/agentic_commerce.db"
     assert settings.use_real_adapters is False
     assert settings.seed_demo_data is True
@@ -62,7 +64,8 @@ def test_environment_variables_are_loaded_and_secret_is_masked(
     monkeypatch.setenv("LOG_LEVEL", "debug")
     monkeypatch.setenv("LOG_FORMAT", "JSON")
     monkeypatch.setenv("LLM_PROVIDER", "MOCK")
-    monkeypatch.setenv("LLM_API_KEY", "super-secret-key")
+    test_secret = secrets.token_urlsafe(24)
+    monkeypatch.setenv("LLM_API_KEY", test_secret)
     monkeypatch.setenv("LLM_BASE_URL", "https://example.test/v1")
     monkeypatch.setenv("LLM_MODEL", "custom-mock")
 
@@ -77,11 +80,11 @@ def test_environment_variables_are_loaded_and_secret_is_masked(
     assert settings.log_level is LogLevel.DEBUG
     assert settings.log_format is LogFormat.JSON
     assert settings.llm_provider == "mock"
-    assert settings.llm_api_key.get_secret_value() == "super-secret-key"
+    assert settings.llm_api_key.get_secret_value() == test_secret
     assert str(settings.llm_base_url).rstrip("/") == "https://example.test/v1"
     assert settings.llm_model == "custom-mock"
-    assert "super-secret-key" not in repr(settings)
-    assert "super-secret-key" not in str(settings)
+    assert test_secret not in repr(settings)
+    assert test_secret not in str(settings)
 
 
 def test_dotenv_file_is_supported(
@@ -106,6 +109,16 @@ def test_dotenv_file_is_supported(
     assert settings.llm_provider == "mock"
     assert settings.llm_model == "dotenv-mock"
     assert settings.llm_api_key.get_secret_value() == ""
+    assert settings.llm_timeout_seconds == 20.0
+
+    compatible = Settings(
+        _env_file=None,
+        llm_provider="openai_compatible",
+        llm_base_url="https://example.test/v1",
+        llm_model="real-model",
+        llm_api_key=secrets.token_urlsafe(24),
+    )
+    assert compatible.llm_provider == "openai_compatible"
 
 
 @pytest.mark.parametrize(
@@ -115,6 +128,7 @@ def test_dotenv_file_is_supported(
         ({"api_port": 0}, "api_port"),
         ({"api_port": 70000}, "api_port"),
         ({"llm_provider": "openai"}, "llm_provider"),
+        ({"llm_timeout_seconds": 0}, "llm_timeout_seconds"),
         ({"app_env": "production", "debug": True}, "debug"),
         ({"log_level": "verbose"}, "log_level"),
         ({"log_format": "xml"}, "log_format"),

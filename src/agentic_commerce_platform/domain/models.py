@@ -208,6 +208,11 @@ class AgentResult(PlatformModel):
         le=1.0,
         description="Optional calibrated confidence in the result.",
     )
+    trace_id: str | None = Field(
+        default=None,
+        max_length=64,
+        description="Optional in-memory execution trace identifier.",
+    )
     data: dict[str, Any] = Field(
         default_factory=dict,
         description="Agent-specific structured output.",

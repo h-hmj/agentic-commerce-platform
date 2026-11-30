@@ -6,28 +6,34 @@
 - **阶段二：专业 Agent 的独立设计与实现**
 - **阶段三：Supervisor、多 Agent 协作与 LangGraph 工作流**
 - **阶段四：真实数据检索、RAG、用户画像持久化与记忆**
+- **阶段 4.5：真实 LLM、Tool Calling 与 Agent 执行轨迹**
 
 阶段三通过 **真实编译的 LangGraph StateGraph** 将五个专业 Agent 串成可执行流程，
 并由 `SupervisorOrchestrator` 负责依赖注入、执行、错误降级和响应聚合。阶段四在
 保持该拓扑不变的前提下加入 SQLite/SQLAlchemy 持久化、Redis/InMemory 记忆、确定性
-本地 Embedding、向量检索和画像持久化。
+本地 Embedding、向量检索和画像持久化。阶段 4.5 增加可配置的 OpenAI 兼容 Provider、
+结构化工具注册/执行、CatalogAgent 工具调用和内存执行轨迹。
 
 > **重要边界**
 >
 > - 默认 `USE_REAL_ADAPTERS=false`，测试使用 in-memory 适配器；打开后使用 SQLite。
 > - SQLite 初始数据是明确标记的演示数据，不是真实生产商品/库存/用户数据。
-> - 当前只使用离线 `MockLLMProvider`，没有真实 LLM 调用。
+> - 默认 `LLM_PROVIDER=mock`，保证离线运行；设置为 `openai_compatible` 并提供
+>   `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL` 后才调用真实 HTTP LLM。
 > - `POST /api/v1/recommend` 仍保留阶段一 skeleton 行为，用于兼容。
 > - 阶段三工作流接口是 `POST /api/v1/workflow/recommend`。
 > - Redis 适配器已在本机真实 Redis 服务上验证（PING、key 前缀、TTL、行为/画像/
 >   session 往返）。默认测试不依赖 Redis；真实集成测试通过
 >   `RUN_REDIS_INTEGRATION=1` 显式开启。Redis 不可用时显式降级，不伪造写入成功。
 > - 本地 RAG 使用确定性哈希 Embedding 和进程内/SQLite 向量索引，不是生产语义检索。
+> - Tool Calling 是项目内的 OpenAI-compatible 协议实现，不是 MCP，也不是完整安全平台。
+> - 执行轨迹默认只存在进程内存，不持久化，也不等同于分布式可观测性平台。
 > - 没有真实支付/订单/WMS、Human-in-the-loop、完整 Agent 评估平台或分布式部署。
 > - MarketingAgent 只做基础敏感词检查，不声称完成完整广告法审查。
 >
 > 详细设计、数据优先级和未验证项见
-> [阶段四架构](docs/phase-4-architecture.md)。
+> [阶段四架构](docs/phase-4-architecture.md) 与
+> [阶段 4.5 架构](docs/phase-4.5-architecture.md)。
 
 ## 阶段目标
 
@@ -74,8 +80,16 @@
 - 阶段四 SQLAlchemy 2.x 数据层：商品、库存、用户、行为、画像、向量表。
 - Redis/InMemory 记忆适配器、确定性 Embedding、本地向量索引和 RAG。
 - 画像持久化、缓存、实时行为优先级与降级警告。
+- 阶段 4.5：
+  - `MockLLMProvider` 离线文本 + 可控 tool-call 协议。
+  - `OpenAICompatibleLLMProvider` 真实 HTTP Provider。
+  - `ToolRegistry`、`ToolExecutor`、工具权限、输入/输出 Schema、超时和调用预算。
+  - `search_catalog`、`check_inventory`、`get_user_profile` 工具。
+  - CatalogAgent 的 LLM 工具选择与安全降级。
+  - 内存 Agent/工具执行轨迹和 `GET /api/v1/traces/{trace_id}`。
 - 阶段一 skeleton API 继续兼容。
-- 全部测试通过；具体数量见 [阶段四验收](docs/phase-4-acceptance.md)。
+- 全部测试通过；具体数量见
+  [阶段 4.5 验收](docs/phase-4.5-acceptance.md)。
 
 ## 阶段四快速开始
 
@@ -94,18 +108,42 @@ Copy-Item .env.example .env
 .\.venv\Scripts\python.exe -m uvicorn agentic_commerce_platform.api.app:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-阶段四新增接口：
+阶段四/4.5 新增接口：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `POST` | `/api/v1/catalog/search` | 结构化 + 可选 RAG 商品搜索 |
+| `POST` | `/api/v1/catalog/search` | 结构化 + 可选 RAG/工具商品搜索 |
 | `POST` | `/api/v1/retrieval/search` | 返回 RAG 候选、分数、来源 |
 | `GET` | `/api/v1/users/{user_id}/profile` | 读取/构建持久画像 |
 | `POST` | `/api/v1/users/{user_id}/behaviors` | 写入行为事件 |
+| `GET` | `/api/v1/traces/{trace_id}` | 读取内存执行轨迹；不存在返回 404 |
 
 离线默认模式不写数据库；`USE_REAL_ADAPTERS=true` 时使用
 `data/agentic_commerce.db`（或 `DATABASE_URL`），并在数据库为空时按
 `SEED_DEMO_DATA` 写入演示数据。
+
+### 阶段 4.5 LLM 配置
+
+默认离线：
+
+```env
+LLM_PROVIDER=mock
+LLM_MODEL=mock-llm-v1
+```
+
+真实 OpenAI 兼容服务：
+
+```env
+LLM_PROVIDER=openai_compatible
+LLM_BASE_URL=https://api.example.com/v1
+LLM_MODEL=your-model-name
+LLM_API_KEY=
+LLM_TIMEOUT_SECONDS=20
+```
+
+缺少密钥、Base URL 或真实模型名时，Provider 构建立即返回明确配置错误，不会伪造调用。
+当前测试使用 `httpx.MockTransport` 验证真实 Provider 的 HTTP 协议和错误映射，没有
+默认访问真实 LLM。
 
 ## 阶段三架构
 
@@ -117,7 +155,7 @@ WorkflowService
   │ 只委托 Supervisor，不编排 Agent
   ▼
 SupervisorOrchestrator
-  │ 注入 5 个 Agent + Repository bundle + MockLLMProvider + Settings + logger
+  │ 注入 5 个 Agent + Repository bundle + 配置的 LLM Provider + Settings + logger
   │ 创建初始 state，执行编译后的 LangGraph
   ▼
 initialize_request
@@ -371,8 +409,11 @@ curl -X POST http://127.0.0.1:8000/api/v1/workflow/recommend \
 
 | 位置 | 用途 |
 | --- | --- |
-| `MockLLMProvider` | 离线解释/安全开场语，无网络 |
-| `UserProfileAgent` | 规则画像 + Mock 解释 |
+| `MockLLMProvider` | 离线文本 + 可控协议级 tool calls，无网络 |
+| `OpenAICompatibleLLMProvider` | 可配置真实 HTTP Provider；默认不启用 |
+| `tools/` | 工具 Schema、注册表、权限、执行器和三个工具 |
+| `infrastructure/observability/trace_*` | 内存执行轨迹与脱敏摘要 |
+| `UserProfileAgent` | 规则画像 + LLM 解释 |
 | `MarketingAgent` | 规则文案 + 可选 Mock 安全开场语 |
 | `InMemoryCatalogRepository` | 固定演示商品 |
 | `InMemoryInventoryRepository` | 固定演示库存 |
@@ -388,7 +429,7 @@ curl -X POST http://127.0.0.1:8000/api/v1/workflow/recommend \
 
 ## 当前未实现
 
-- 真实 LLM API 和完整 Prompt 管理。
+- MCP、A2A、完整 Prompt 管理、Prompt Injection 完整防御。
 - Redis 集群/故障注入、PostgreSQL/MySQL 服务的集成测试与集群部署。
 - 生产级向量数据库、语义 Embedding 模型和检索质量评估。
 - HITL、Checkpoint 持久化、多轮完整对话管理。
@@ -528,9 +569,11 @@ Copy-Item .env.example .env
 | `DEBUG` | `false` | 生产必须为 false |
 | `API_HOST` / `API_PORT` | `127.0.0.1` / `8000` | API 地址 |
 | `LOG_LEVEL` / `LOG_FORMAT` | `INFO` / `console` | 日志 |
-| `LLM_PROVIDER` | `mock` | 阶段三仍仅支持 mock |
-| `LLM_API_KEY` | 空 | 不需要；不记录 |
-| `LLM_MODEL` | `mock-llm-v1` | Mock 模型标识 |
+| `LLM_PROVIDER` | `mock` | `mock` 或 `openai_compatible` |
+| `LLM_API_KEY` | 空 | 真实 Provider 必填；不记录、不写入仓库 |
+| `LLM_BASE_URL` | 空 | 真实 Provider 必填，例如 `https://api.example.com/v1` |
+| `LLM_MODEL` | `mock-llm-v1` | 真实 Provider 必须设置为真实模型名 |
+| `LLM_TIMEOUT_SECONDS` | `20` | 单次真实 LLM 请求超时 |
 
 ## 测试
 
@@ -565,11 +608,18 @@ tests/regression/test_phase1_phase2_compatibility.py
 - 工作流 API 成功、422、失败响应、无网络。
 - 阶段一/二/三回归。
 - 阶段四数据库、记忆、Embedding、RAG、画像持久化、API 和迁移测试。
+- 阶段 4.5 LLM Provider、工具 Schema/权限/超时/预算、CatalogAgent 工具调用、
+  Trace API、脱敏和失败隔离测试：
+  - `tests/unit/test_llm_providers.py`
+  - `tests/unit/test_tools.py`
+  - `tests/unit/test_traces.py`
+  - `tests/unit/test_catalog_tool_calling.py`
+  - `tests/integration/test_phase45_api.py`
 
 当前实际结果：
 
 ```text
-237 passed, 1 skipped, 1 warning
+262 passed, 1 skipped, 1 warning
 ```
 
 唯一 warning 是第三方 FastAPI/Starlette TestClient 对 httpx 的弃用提示，不是项目
@@ -580,10 +630,12 @@ tests/regression/test_phase1_phase2_compatibility.py
 ```powershell
 $env:RUN_REDIS_INTEGRATION = "1"
 .\.venv\Scripts\python.exe -m pytest -q
-# 238 passed, 1 warning
+# 263 passed, 1 warning
 ```
 
-默认套件不要求 Redis/PostgreSQL/外部向量库。
+真实 LLM 测试不需要 API Key：新增测试使用 `httpx.MockTransport` 验证 HTTP 协议、
+超时、限流、无效响应和工具参数解析。默认套件不要求 Redis/PostgreSQL/外部向量库，
+不访问真实 LLM。
 
 ## 设计决策
 
@@ -596,6 +648,9 @@ $env:RUN_REDIS_INTEGRATION = "1"
 - 营销文案只接受最终可售商品，响应再次校验。
 - 相似度只作为 RAG 召回和规则排序的辅助信号，不替代 RecommendationAgent。
 - Redis 故障显式降级并记录警告，不伪造缓存写入成功。
+- Tool Calling 采用“LLM 选择工具、Executor 校验并执行、业务规则决定最终排序”的边界；
+  LLM 不能直接写商品、库存或画像事实。
+- 执行轨迹记录失败被隔离，不能改变主业务结果。
 - 默认测试离线；真实 SQLite 使用隔离临时数据库。
 
 ## 后续阶段规划
@@ -612,3 +667,5 @@ $env:RUN_REDIS_INTEGRATION = "1"
 - [阶段三架构说明](docs/phase-3-architecture.md)
 - [阶段四架构说明](docs/phase-4-architecture.md)
 - [阶段四验收记录](docs/phase-4-acceptance.md)
+- [阶段 4.5 架构说明](docs/phase-4.5-architecture.md)
+- [阶段 4.5 验收记录](docs/phase-4.5-acceptance.md)

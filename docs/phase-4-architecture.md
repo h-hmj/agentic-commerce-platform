@@ -1,5 +1,10 @@
 # 阶段四：真实数据检索、RAG、用户画像持久化与记忆
 
+> 这是阶段四完成时的架构记录。阶段 4.5 已在其上增加真实 LLM Provider、Tool Calling、
+> 工具权限/预算和内存执行轨迹；请同时阅读
+> [阶段 4.5 架构](phase-4.5-architecture.md)。阶段四的 SQLite/Redis/RAG/画像能力
+> 仍然保留，不是被替换。
+
 ## 1. 阶段边界
 
 阶段四在保留阶段一到三所有行为的前提下，增加了真实可运行的数据适配器：
@@ -14,7 +19,8 @@
 
 本阶段仍然**不是**：
 
-- 真实 LLM 调用；仍然只使用 `MockLLMProvider`。
+- 阶段四完成时没有真实 LLM 调用；阶段 4.5 已增加可选 OpenAI-compatible Provider，
+  默认仍使用 `MockLLMProvider`。
 - 生产级分布式数据库、Redis 集群、向量数据库集群。
 - Human-in-the-loop、完整 Agent 评估平台、Prometheus/OpenTelemetry 平台。
 - 真实支付、订单、WMS、推荐模型训练。

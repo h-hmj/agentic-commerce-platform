@@ -262,6 +262,11 @@ class SupervisorOrchestrator:
             retrieval_source=",".join(sources) if sources else None,
             embedding_provider=self._settings.embedding_provider,
             memory_source=state.get("memory_source"),
+            trace_ids=[
+                result.trace_id
+                for result in state.get("agent_results", {}).values()
+                if result.trace_id
+            ],
             llm_provider=self._settings.llm_provider,
             messages=messages,
         )

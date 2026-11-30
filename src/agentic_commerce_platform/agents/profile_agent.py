@@ -24,6 +24,9 @@ from agentic_commerce_platform.domain.ports import (
     UserProfileRepository,
 )
 from agentic_commerce_platform.infrastructure.llm.base import LLMProvider
+from agentic_commerce_platform.infrastructure.observability.trace_recorder import (
+    TraceRecorder,
+)
 
 __all__ = ["UserProfileAgent"]
 
@@ -47,6 +50,7 @@ class UserProfileAgent(BaseAgent):
         profile_repository: UserProfileRepository | None = None,
         memory_store: MemoryStore | None = None,
         cache_ttl_seconds: int = 300,
+        trace_recorder: TraceRecorder | None = None,
         name: str = "user_profile_agent",
         timeout_seconds: float = 5.0,
     ) -> None:
@@ -66,7 +70,11 @@ class UserProfileAgent(BaseAgent):
         self._profile_repository = profile_repository
         self._memory_store = memory_store
         self._cache_ttl_seconds = cache_ttl_seconds
-        super().__init__(name=name, timeout_seconds=timeout_seconds)
+        super().__init__(
+            name=name,
+            timeout_seconds=timeout_seconds,
+            trace_recorder=trace_recorder,
+        )
 
     async def execute(self, **kwargs: Any) -> AgentResult:
         """Build a profile from a :class:`UserProfileInput` request."""

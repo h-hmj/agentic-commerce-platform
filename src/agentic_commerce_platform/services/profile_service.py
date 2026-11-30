@@ -17,6 +17,9 @@ from agentic_commerce_platform.domain.ports import (
     UserProfileRepository,
 )
 from agentic_commerce_platform.infrastructure.llm.base import LLMProvider
+from agentic_commerce_platform.infrastructure.observability.trace_recorder import (
+    TraceRecorder,
+)
 from agentic_commerce_platform.services.agent_runner import run_agent_for_output
 
 __all__ = ["ProfileService"]
@@ -41,6 +44,7 @@ class ProfileService:
         profile_repository: UserProfileRepository | None = None,
         memory_store: MemoryStore | None = None,
         cache_ttl_seconds: int = 300,
+        trace_recorder: TraceRecorder | None = None,
     ) -> None:
         """Create the service and inject all optional persistence dependencies."""
         self._behavior_repository = behavior_repository
@@ -53,6 +57,7 @@ class ProfileService:
             profile_repository=profile_repository,
             memory_store=memory_store,
             cache_ttl_seconds=cache_ttl_seconds,
+            trace_recorder=trace_recorder,
         )
 
     @property
@@ -80,6 +85,31 @@ class ProfileService:
         if request.user_id != user_id:
             raise ValueError("explicit input user_id does not match requested user")
         return await self.build_profile(request)
+
+    async def has_known_user_data(self, user_id: str) -> bool:
+        """Return whether any memory, history, or persisted profile exists.
+
+        The profile agent intentionally builds a default profile for unknown
+        users. Tools need a stricter existence check to avoid presenting a
+        synthetic default as a real user's profile.
+        """
+        if self._behavior_repository.get_behavior(user_id) is not None:
+            return True
+        if self._profile_repository is not None:
+            if self._profile_repository.get_profile(user_id) is not None:
+                return True
+        if self._memory_store is not None:
+            try:
+                events = await self._memory_store.get_recent_behaviors(
+                    user_id,
+                    limit=1,
+                )
+            except Exception:
+                logger.warning("profile_existence_memory_check_failed", exc_info=True)
+            else:
+                if events:
+                    return True
+        return False
 
     async def build_profile_from_behaviors(
         self,

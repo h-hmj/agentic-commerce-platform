@@ -2,6 +2,10 @@
 
 > 验收日期：2026-11-27（Asia/Shanghai）
 >
+> 本文件是阶段四完成时的历史验收记录。阶段 4.5 新增真实 LLM Provider/Tool Calling/
+> 执行轨迹后，当前全量结果为 `262 passed, 1 skipped`（启用真实 Redis 为 263 passed）。
+> 阶段 4.5 的详细验收见 [阶段 4.5 验收](phase-4.5-acceptance.md)。
+>
 > 结论：阶段四核心能力已实现并通过测试。真实 Redis 已在本机实际验证；
 > PostgreSQL/MySQL 和外部向量数据库没有在本机验证，本文明确列出这些边界。
 

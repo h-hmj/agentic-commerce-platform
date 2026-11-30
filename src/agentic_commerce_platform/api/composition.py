@@ -20,10 +20,12 @@ from agentic_commerce_platform.domain.ports import (
 from agentic_commerce_platform.infrastructure.cache.memory_store import InMemoryMemoryStore
 from agentic_commerce_platform.infrastructure.cache.redis_client import RedisMemoryStore
 from agentic_commerce_platform.infrastructure.data import (
+    DEMO_BEHAVIORS,
     InMemoryCatalogRepository,
     InMemoryInventoryRepository,
     InMemoryUserBehaviorRepository,
     InMemoryUserProfileRepository,
+    InMemoryUserRepository,
 )
 from agentic_commerce_platform.infrastructure.database import DatabaseManager
 from agentic_commerce_platform.infrastructure.database.repositories import (
@@ -35,6 +37,12 @@ from agentic_commerce_platform.infrastructure.database.repositories import (
 )
 from agentic_commerce_platform.infrastructure.database.seed import seed_demo_database
 from agentic_commerce_platform.infrastructure.llm.base import LLMProvider
+from agentic_commerce_platform.infrastructure.observability.trace_recorder import (
+    TraceRecorder,
+)
+from agentic_commerce_platform.infrastructure.observability.trace_store import (
+    InMemoryTraceStore,
+)
 from agentic_commerce_platform.infrastructure.vector_store import (
     DeterministicEmbeddingProvider,
     InMemoryVectorStore,
@@ -51,6 +59,12 @@ from agentic_commerce_platform.services.profile_service import ProfileService
 from agentic_commerce_platform.services.retrieval_service import RetrievalService
 from agentic_commerce_platform.services.workflow_service import WorkflowService
 from agentic_commerce_platform.settings import Settings
+from agentic_commerce_platform.tools.executor import ToolExecutor
+from agentic_commerce_platform.tools.factory import (
+    build_default_tool_registry,
+    build_tool_executor,
+)
+from agentic_commerce_platform.tools.registry import ToolRegistry
 
 __all__ = ["Phase4Resources", "build_phase4_resources"]
 
@@ -74,6 +88,10 @@ class Phase4Resources:
     catalog_service: CatalogService
     memory_service: MemoryService
     workflow_service: WorkflowService
+    trace_store: InMemoryTraceStore
+    trace_recorder: TraceRecorder
+    tool_registry: ToolRegistry
+    tool_executor: ToolExecutor
     database: DatabaseManager | None = None
 
 
@@ -139,9 +157,14 @@ def build_phase4_resources(
         inventory_repository = InMemoryInventoryRepository()
         behavior_repository = InMemoryUserBehaviorRepository()
         profile_repository = InMemoryUserProfileRepository()
+        user_repository = InMemoryUserRepository(
+            {behavior.user_id for behavior in DEMO_BEHAVIORS}
+        )
         vector_store = InMemoryVectorStore()
 
     memory_store = _build_memory_store(settings)
+    trace_store = InMemoryTraceStore()
+    trace_recorder = TraceRecorder(trace_store, logger_instance=logger)
     embedding_provider = DeterministicEmbeddingProvider(
         dimensions=settings.embedding_dimensions,
         model_name=settings.embedding_model,
@@ -167,16 +190,41 @@ def build_phase4_resources(
         profile_repository=profile_repository,
         memory_store=memory_store,
         cache_ttl_seconds=settings.profile_cache_ttl_seconds,
+        trace_recorder=trace_recorder,
+    )
+    tool_registry = build_default_tool_registry(
+        catalog_repository=catalog_repository,
+        inventory_repository=inventory_repository,
+        profile_service=profile_service,
+        retrieval_service=retrieval_service,
+        user_repository=user_repository,
+    )
+    tool_executor = build_tool_executor(
+        tool_registry,
+        trace_recorder=trace_recorder,
     )
     catalog_service = CatalogService(
         catalog_repository,
         llm_provider,
         retrieval_service=retrieval_service,
+        tool_registry=tool_registry,
+        tool_executor=tool_executor,
+        trace_recorder=trace_recorder,
     )
     memory_service = MemoryService(memory_store, behavior_repository)
-    recommendation_agent = RecommendationAgent(llm_provider)
-    inventory_agent = InventoryAgent(inventory_repository, llm_provider)
-    marketing_agent = MarketingAgent(llm_provider)
+    recommendation_agent = RecommendationAgent(
+        llm_provider,
+        trace_recorder=trace_recorder,
+    )
+    inventory_agent = InventoryAgent(
+        inventory_repository,
+        llm_provider,
+        trace_recorder=trace_recorder,
+    )
+    marketing_agent = MarketingAgent(
+        llm_provider,
+        trace_recorder=trace_recorder,
+    )
     supervisor = SupervisorOrchestrator(
         profile_agent=profile_service.agent,
         catalog_agent=catalog_service.agent,
@@ -206,5 +254,9 @@ def build_phase4_resources(
         catalog_service=catalog_service,
         memory_service=memory_service,
         workflow_service=WorkflowService(supervisor),
+        trace_store=trace_store,
+        trace_recorder=trace_recorder,
+        tool_registry=tool_registry,
+        tool_executor=tool_executor,
         database=database,
     )

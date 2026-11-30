@@ -1,10 +1,15 @@
-"""Provider-agnostic LLM interface."""
+"""Provider-agnostic LLM interfaces, including optional tool calling."""
 
 from __future__ import annotations
 
 from typing import Any, Protocol, runtime_checkable
 
-__all__ = ["LLMProvider"]
+from agentic_commerce_platform.infrastructure.llm.models import (
+    LLMCompletion,
+    LLMMessage,
+)
+
+__all__ = ["LLMProvider", "ToolCallingProvider"]
 
 
 @runtime_checkable
@@ -28,4 +33,19 @@ class LLMProvider(Protocol):
         Returns:
             Generated text.
         """
+        ...
+
+
+@runtime_checkable
+class ToolCallingProvider(Protocol):
+    """Optional provider extension for OpenAI-style function/tool calling."""
+
+    async def complete_with_tools(
+        self,
+        messages: list[LLMMessage],
+        tools: list[dict[str, Any]],
+        *,
+        metadata: dict[str, Any] | None = None,
+    ) -> LLMCompletion:
+        """Return either explanatory text or structured tool calls."""
         ...

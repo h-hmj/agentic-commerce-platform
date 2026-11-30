@@ -5,6 +5,9 @@ from __future__ import annotations
 from fastapi import Request
 
 from agentic_commerce_platform.domain.errors import ConfigurationError
+from agentic_commerce_platform.infrastructure.observability.trace_store import (
+    InMemoryTraceStore,
+)
 from agentic_commerce_platform.services.catalog_service import CatalogService
 from agentic_commerce_platform.services.memory_service import MemoryService
 from agentic_commerce_platform.services.profile_service import ProfileService
@@ -20,6 +23,7 @@ __all__ = [
     "get_profile_service",
     "get_recommendation_service",
     "get_retrieval_service",
+    "get_trace_store",
     "get_workflow_service",
 ]
 
@@ -78,3 +82,11 @@ def get_retrieval_service(request: Request) -> RetrievalService:
     if not isinstance(service, RetrievalService):
         raise ConfigurationError("RetrievalService is not configured.")
     return service
+
+
+def get_trace_store(request: Request) -> InMemoryTraceStore:
+    """Return the bounded in-memory execution trace store."""
+    store = getattr(request.app.state, "trace_store", None)
+    if not isinstance(store, InMemoryTraceStore):
+        raise ConfigurationError("TraceStore is not configured.")
+    return store

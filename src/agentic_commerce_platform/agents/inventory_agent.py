@@ -13,6 +13,9 @@ from agentic_commerce_platform.domain.agent_models import (
 from agentic_commerce_platform.domain.models import AgentResult, Product
 from agentic_commerce_platform.domain.ports import InventoryRepository
 from agentic_commerce_platform.infrastructure.llm.base import LLMProvider
+from agentic_commerce_platform.infrastructure.observability.trace_recorder import (
+    TraceRecorder,
+)
 
 __all__ = ["InventoryAgent"]
 
@@ -30,13 +33,18 @@ class InventoryAgent(BaseAgent):
         inventory_repository: InventoryRepository,
         llm_provider: LLMProvider,
         *,
+        trace_recorder: TraceRecorder | None = None,
         name: str = "inventory_agent",
         timeout_seconds: float = 5.0,
     ) -> None:
         """Initialize the agent with injected inventory and LLM dependencies."""
         self._inventory_repository = inventory_repository
         self._llm_provider = llm_provider
-        super().__init__(name=name, timeout_seconds=timeout_seconds)
+        super().__init__(
+            name=name,
+            timeout_seconds=timeout_seconds,
+            trace_recorder=trace_recorder,
+        )
 
     async def execute(self, **kwargs: Any) -> AgentResult:
         """Evaluate inventory for an :class:`InventoryInput` request."""
