@@ -9,13 +9,25 @@
 
 ### 开发依赖
 
-已执行：
+新环境必须先 bootstrap 构建工具，不能在裸 Python 3.12 venv 中直接使用
+`--no-build-isolation`：
 
 ```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip setuptools wheel
 .\.venv\Scripts\python.exe -m pip install --no-build-isolation -e ".[dev]"
 ```
 
-当前环境默认隔离构建曾卡住，使用现有 build tools 完成 editable 安装。
+当前可用环境执行安装命令成功：
+
+```text
+Successfully built agentic-commerce-platform
+Successfully installed agentic-commerce-platform-0.1.0
+```
+
+如果环境没有 setuptools，会得到 `ModuleNotFoundError: No module named 'setuptools'`。
+这不是业务代码错误，需先安装 setuptools/wheel。完整离线 wheelhouse 方案见
+[开发环境安装](development-setup.md)。不要分发 `.venv`。
 
 ### 完整离线测试
 
@@ -26,7 +38,7 @@
 实际结果：
 
 ```text
-292 passed, 1 skipped, 1 warning in 7.56s
+292 passed, 1 skipped, 1 warning in 6.50s
 ```
 
 跳过项为可选真实 Redis 集成测试。warning 是第三方 Starlette TestClient 对 httpx

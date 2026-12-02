@@ -2,6 +2,7 @@
 .env.*
 .venv/
 venv/
+wheelhouse/
 __pycache__/
 *.py[cod]
 .pytest_cache/

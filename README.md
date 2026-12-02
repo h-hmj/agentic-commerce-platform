@@ -108,8 +108,10 @@ Trace 增强、离线评估和 Dockerfile。
 ## 阶段四快速开始
 
 ```bash
-# 1. 安装依赖
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+# 1. 创建环境并 bootstrap 构建工具（首次）
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip setuptools wheel
+.\.venv\Scripts\python.exe -m pip install --no-build-isolation -e ".[dev]"
 
 # 2. 可选：复制配置并启用 SQLite 真实适配器
 Copy-Item .env.example .env
@@ -162,8 +164,9 @@ LLM_TIMEOUT_SECONDS=20
 ## 阶段五运行
 
 ```powershell
-# 安装开发依赖
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+# 安装开发依赖（首次先 bootstrap setuptools/wheel）
+.\.venv\Scripts\python.exe -m pip install --upgrade pip setuptools wheel
+.\.venv\Scripts\python.exe -m pip install --no-build-isolation -e ".[dev]"
 
 # 完整离线测试
 .\.venv\Scripts\python.exe -m pytest -q
@@ -600,26 +603,51 @@ agentic-commerce-platform/
 
 ## 安装
 
+> **不要分发 `.venv`。** 虚拟环境包含本机绝对路径和平台二进制，必须在新机器上从
+> `pyproject.toml` 重新创建。完整说明、离线 wheelhouse 方案和故障排查见
+> [开发环境安装](docs/development-setup.md)。
+
+Windows PowerShell（推荐显式使用 `.venv` 解释器）：
+
 ```powershell
-cd agentic-commerce-platform
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -e ".[dev]"
+cd multi-agent-ecommerce-platform
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip setuptools wheel
+.\.venv\Scripts\python.exe -m pip install --no-build-isolation -e ".[dev]"
 ```
+
+为什么不能跳过第二步：`--no-build-isolation` 要求当前环境已存在
+`setuptools`，而新建 Python 3.12 venv 默认不带 setuptools。缺少它时会出现：
+
+```text
+ModuleNotFoundError: No module named 'setuptools'
+```
+
+`pyproject.toml` 已在 `build-system.requires` 声明 `setuptools>=68` 和
+`wheel>=0.42`，并在 `dev` extra 声明 `pytest`、`pytest-asyncio`、`ruff` 和
+构建工具。没有网络时，需要按
+[离线安装说明](docs/development-setup.md#4-离线安装)准备完整 wheelhouse；没有
+wheelhouse 就不能离线安装，不能通过复制旧 `.venv` 解决。
 
 POSIX：
 
 ```bash
-cd agentic-commerce-platform
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -e ".[dev]"
+cd multi-agent-ecommerce-platform
+python3 -m venv .venv
+./.venv/bin/python -m pip install --upgrade pip setuptools wheel
+./.venv/bin/python -m pip install --no-build-isolation -e ".[dev]"
 ```
 
-阶段三新增依赖只有 `langgraph>=1.2,<2.0`，当前验证版本为 `1.2.9`。
-没有新增 LangChain 高层扩展、数据库或向量库依赖。
+也可以运行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\setup_dev.ps1
+# 离线：
+powershell -ExecutionPolicy Bypass -File .\scripts\setup_dev.ps1 -Wheelhouse .\wheelhouse
+```
+
+安装后必须用 `.venv` 的 Python 运行测试和 ruff；不要依赖系统 `python` 或全局
+`uvicorn`。
 
 ## 环境变量
 
@@ -768,3 +796,4 @@ Redis/PostgreSQL/外部向量库，不访问真实 LLM。
 - [阶段 4.5 验收记录](docs/phase-4.5-acceptance.md)
 - [阶段五架构说明](docs/phase-5-architecture.md)
 - [阶段五验收记录](docs/phase-5-acceptance.md)
+- [开发环境安装与离线依赖](docs/development-setup.md)

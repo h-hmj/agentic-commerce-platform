@@ -5,6 +5,7 @@
 .venv/
 venv/
 env/
+wheelhouse/
 
 # Python bytecode and packaging artifacts
 __pycache__/

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=68", "wheel>=0.42"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -22,9 +22,13 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "httpx>=0.27,<1.0",
+    # Build tools are also listed so an already-bootstrapped environment has
+    # the complete toolchain used by --no-build-isolation installs.
+    "setuptools>=68",
+    "wheel>=0.42",
     "pytest>=8.2,<10.0",
     "pytest-asyncio>=0.23,<2.0",
+    "ruff>=0.6,<1.0",
 ]
 
 [tool.setuptools]
