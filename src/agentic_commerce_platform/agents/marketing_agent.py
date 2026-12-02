@@ -64,12 +64,16 @@ class MarketingAgent(BaseAgent):
 
         style = request.style or self._select_style(request)
         copies: list[MarketingCopy] = []
+        degraded = False
         for product in request.products:
-            copies.append(await self._build_copy(product, style))
-        output = MarketingOutput(copies=copies, style=style)
+            copy, copy_degraded = await self._build_copy(product, style)
+            copies.append(copy)
+            degraded = degraded or copy_degraded
+        output = MarketingOutput(copies=copies, style=style, degraded=degraded)
         return AgentResult(
             agent_name=self.name,
             success=True,
+            degraded=degraded,
             data=output.model_dump(mode="json", by_alias=True),
         )
 
@@ -77,11 +81,12 @@ class MarketingAgent(BaseAgent):
         self,
         product: Product,
         style: MarketingStyle,
-    ) -> MarketingCopy:
-        """Generate one copy item, falling back safely when the LLM fails."""
+    ) -> tuple[MarketingCopy, bool]:
+        """Generate one copy item and flag whether the LLM path degraded."""
         fallback_copy = self._template_copy(product, style)
         copy_text = fallback_copy
         provider = MarketingProvider.RULE_BASED
+        degraded = False
 
         prompt = (
             f"为{style.value}风格选择一句简短开场语。"
@@ -103,6 +108,7 @@ class MarketingAgent(BaseAgent):
                 },
             )
         except ExternalServiceError as exc:
+            degraded = True
             logger.warning(
                 "marketing_llm_fallback: %s",
                 exc,
@@ -117,13 +123,16 @@ class MarketingAgent(BaseAgent):
         warnings = [
             f"risk_term:{term}" for term in _PROHIBITED_TERMS if term in copy_text
         ]
-        return MarketingCopy(
-            product_id=product.product_id,
-            copy_text=copy_text,
-            style=style,
-            compliance_passed=not warnings,
-            warnings=warnings,
-            provider=provider,
+        return (
+            MarketingCopy(
+                product_id=product.product_id,
+                copy_text=copy_text,
+                style=style,
+                compliance_passed=not warnings,
+                warnings=warnings,
+                provider=provider,
+            ),
+            degraded,
         )
 
     @staticmethod

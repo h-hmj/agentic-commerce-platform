@@ -15,6 +15,7 @@ from agentic_commerce_platform.domain.errors import (
     ConfigurationError,
     EcommercePlatformError,
     ExternalServiceError,
+    SecurityViolation,
 )
 from agentic_commerce_platform.domain.models import ErrorDetail, ErrorResponse
 from agentic_commerce_platform.orchestration.errors import WorkflowExecutionError
@@ -41,6 +42,12 @@ _PLATFORM_ERROR_SPECS: tuple[tuple[type[EcommercePlatformError], int, str, str],
         503,
         "external_service_error",
         "外部服务暂时不可用，请稍后重试。",
+    ),
+    (
+        SecurityViolation,
+        400,
+        "security_violation",
+        "输入未通过安全检查。",
     ),
     (
         WorkflowExecutionError,

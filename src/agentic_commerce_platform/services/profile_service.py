@@ -45,6 +45,7 @@ class ProfileService:
         memory_store: MemoryStore | None = None,
         cache_ttl_seconds: int = 300,
         trace_recorder: TraceRecorder | None = None,
+        agent_timeout_seconds: float = 5.0,
     ) -> None:
         """Create the service and inject all optional persistence dependencies."""
         self._behavior_repository = behavior_repository
@@ -58,6 +59,7 @@ class ProfileService:
             memory_store=memory_store,
             cache_ttl_seconds=cache_ttl_seconds,
             trace_recorder=trace_recorder,
+            timeout_seconds=agent_timeout_seconds,
         )
 
     @property

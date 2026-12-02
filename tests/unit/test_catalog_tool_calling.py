@@ -177,6 +177,8 @@ async def test_llm_unavailable_and_no_tool_call_fall_back() -> None:
     unavailable_output = CatalogOutput.model_validate(unavailable_result.data)
     assert unavailable_result.success is True
     assert unavailable_output.products
+    assert unavailable_output.degraded is True
+    assert unavailable_output.source.value == "in_memory_demo"
     assert "tool_llm_failed" in unavailable_output.warnings
 
     text_only = CatalogAgent(

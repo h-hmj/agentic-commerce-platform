@@ -124,6 +124,22 @@ async def test_profile_survives_service_recreation_through_database(tmp_path) ->
         database.dispose()
 
 
+async def test_profile_llm_failure_marks_degraded_without_fabricating_facts() -> None:
+    """LLM explanation failure preserves rule facts and marks degraded state."""
+    service = ProfileService(
+        InMemoryUserBehaviorRepository(),
+        MockLLMProvider(fail=True),
+        profile_repository=InMemoryUserProfileRepository(),
+        memory_store=InMemoryMemoryStore(),
+    )
+    profile = await service.get_or_build_profile("u-demo-001")
+
+    assert profile.degraded is True
+    assert "mock_llm_unavailable" in profile.warnings
+    assert profile.data_source is DataSource.IN_MEMORY_DEMO
+    assert profile.segments
+
+
 async def test_invalidate_removes_cache_and_persisted_profile() -> None:
     """Invalidation is explicit and removes both layers."""
     service, _memory, profile_repository = _service_with_memory()

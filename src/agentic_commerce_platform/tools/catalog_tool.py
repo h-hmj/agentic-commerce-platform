@@ -8,6 +8,9 @@ from agentic_commerce_platform.domain.ports import (
     InventoryRepository,
     RetrievalPort,
 )
+from agentic_commerce_platform.infrastructure.security.checker import (
+    InputSafetyChecker,
+)
 from agentic_commerce_platform.tools.models import (
     BaseTool,
     SearchCatalogInput,
@@ -31,7 +34,12 @@ class CatalogSearchTool(BaseTool):
         input_model=SearchCatalogInput,
         output_model=SearchCatalogOutput,
         allowed_agents=frozenset({"catalog_agent", "recommendation_agent"}),
+        required_capabilities=frozenset({"catalog:read"}),
+        read_only=True,
+        data_scope="public",
+        max_calls=2,
         timeout_seconds=8.0,
+        max_retries=1,
     )
 
     def __init__(
@@ -41,12 +49,14 @@ class CatalogSearchTool(BaseTool):
         retrieval_service: RetrievalPort | None = None,
         inventory_repository: InventoryRepository | None = None,
         low_stock_threshold: int = 3,
+        security_checker: InputSafetyChecker | None = None,
     ) -> None:
         """Inject existing data ports; no hidden repository is created."""
         self._catalog_repository = catalog_repository
         self._retrieval_service = retrieval_service
         self._inventory_repository = inventory_repository
         self._low_stock_threshold = low_stock_threshold
+        self._security_checker = security_checker
 
     async def run(self, payload: SearchCatalogInput) -> SearchCatalogOutput:
         """Execute vector/keyword recall, then enforce structured filters."""
@@ -88,6 +98,24 @@ class CatalogSearchTool(BaseTool):
 
         products = self._apply_stock_filter(products, payload.in_stock_only)
         products = products[: payload.limit]
+        if self._security_checker is not None:
+            untrusted_texts = [
+                " | ".join(
+                    [
+                        product.name,
+                        product.description or "",
+                        " ".join(product.tags),
+                    ]
+                )
+                for product in products
+            ]
+            decision = self._security_checker.check_many(
+                untrusted_texts,
+                source="catalog_result",
+            )
+            if decision.risk_level.value in {"high", "critical"}:
+                warnings.append("untrusted_catalog_content")
+            warnings.extend(decision.warnings)
         return SearchCatalogOutput(
             products=products,
             matched_count=len(products),

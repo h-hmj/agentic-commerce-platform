@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from dataclasses import dataclass
@@ -165,16 +166,30 @@ class SupervisorOrchestrator:
                 # dict. If a graph-level exception occurs, the most recent
                 # successful snapshot still contains prior nodes' agent results,
                 # errors, warnings, and any products produced before the crash.
-                async for snapshot in self._graph.astream(
-                    initial_state,
-                    stream_mode="values",
-                ):
-                    if not isinstance(snapshot, dict):
-                        raise TypeError(
-                            "LangGraph workflow yielded a non-dict state snapshot"
-                        )
-                    last_state = cast(RecommendationWorkflowState, snapshot)
+                async with asyncio.timeout(self._settings.workflow_timeout_seconds):
+                    async for snapshot in self._graph.astream(
+                        initial_state,
+                        stream_mode="values",
+                    ):
+                        if not isinstance(snapshot, dict):
+                            raise TypeError(
+                                "LangGraph workflow yielded a non-dict state snapshot"
+                            )
+                        last_state = cast(RecommendationWorkflowState, snapshot)
                 final_state = last_state
+            except asyncio.TimeoutError:
+                self._logger.error(
+                    "workflow_timeout",
+                    extra={"workflow_status": WorkflowStatus.FAILED.value},
+                )
+                final_state = self._failed_state(
+                    request,
+                    effective_request_id,
+                    started_at,
+                    previous_state=last_state,
+                    data_source=self._settings_data_source(),
+                    failure_code="workflow_timeout",
+                )
             except Exception:
                 self._logger.exception(
                     "workflow_execution_failed",
@@ -230,9 +245,18 @@ class SupervisorOrchestrator:
             WorkflowStatus.FAILED: RecommendationStatus.FAILED,
             WorkflowStatus.RUNNING: RecommendationStatus.FAILED,
         }[workflow_status]
+        provider_label = (
+            "MockLLMProvider"
+            if self._settings.llm_provider == "mock"
+            else "配置的 LLM Provider"
+        )
         messages = [
-            "结果使用配置的数据适配器与 MockLLMProvider；不是真实线上推荐。"
+            f"结果使用配置的数据适配器与 {provider_label}；不是真实线上推荐。"
         ]
+        degraded = any(
+            result.degraded
+            for result in state.get("agent_results", {}).values()
+        ) or workflow_status is not WorkflowStatus.SUCCESS
         sources = sorted(
             {
                 source
@@ -267,6 +291,7 @@ class SupervisorOrchestrator:
                 for result in state.get("agent_results", {}).values()
                 if result.trace_id
             ],
+            degraded=degraded,
             llm_provider=self._settings.llm_provider,
             messages=messages,
         )
@@ -283,6 +308,7 @@ class SupervisorOrchestrator:
         *,
         previous_state: RecommendationWorkflowState | None = None,
         data_source: str,
+        failure_code: str = "workflow_execution_failed",
     ) -> RecommendationWorkflowState:
         """Preserve the last successful graph snapshot on a graph-level failure."""
         now = datetime.now(UTC).isoformat(timespec="milliseconds")
@@ -317,9 +343,12 @@ class SupervisorOrchestrator:
                 "memory_source": preserved.get("memory_source"),
                 "errors": merge_unique_strings(
                     preserved.get("errors", []),
-                    ["workflow_execution_failed"],
+                    [failure_code],
                 ),
-                "warnings": preserved.get("warnings", []),
+                "warnings": merge_unique_strings(
+                    preserved.get("warnings", []),
+                    [failure_code],
+                ),
             }
         )
         return RecommendationWorkflowState(**preserved)

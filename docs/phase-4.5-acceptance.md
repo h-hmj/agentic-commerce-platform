@@ -2,6 +2,10 @@
 
 > 验收日期：2026-11-30（Asia/Shanghai）
 >
+> 本文件是阶段 4.5 完成时的历史记录。阶段五已在当前代码上增加安全、可靠性、
+> 评估和 Dockerfile，当前全量结果见
+> [阶段五验收](phase-5-acceptance.md)。
+>
 > 结论：阶段 4.5 的离线实现与回归通过；真实 OpenAI-compatible HTTP 协议通过
 > `httpx.MockTransport` 验证，没有使用真实 API Key，也没有访问真实 LLM 网络。
 

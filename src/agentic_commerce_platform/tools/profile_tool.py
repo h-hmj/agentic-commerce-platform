@@ -25,7 +25,12 @@ class UserProfileQueryTool(BaseTool):
         input_model=GetUserProfileInput,
         output_model=GetUserProfileOutput,
         allowed_agents=frozenset({"recommendation_agent"}),
+        required_capabilities=frozenset({"profile:read"}),
+        read_only=True,
+        data_scope="current_user",
+        max_calls=1,
         timeout_seconds=5.0,
+        max_retries=0,
     )
 
     def __init__(

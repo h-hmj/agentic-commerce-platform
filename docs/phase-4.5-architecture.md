@@ -1,5 +1,11 @@
 # 阶段 4.5：真实 LLM、Tool Calling 与 Agent 执行轨迹
 
+> 这是阶段 4.5 完成时的架构记录。阶段五已增加基础 Prompt Injection 检测、
+> capability/user-scope、LLM/Tool/Agent/Workflow 超时重试、失败预算、降级标记、
+> Trace 事件和离线评估；请同时阅读
+> [阶段五架构](phase-5-architecture.md)。阶段 4.5 的 Provider、Tool Calling 和
+> Trace 能力仍然保留。
+
 ## 1. 范围
 
 阶段 4.5 在阶段一至阶段四之上增量增加：

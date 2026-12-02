@@ -102,6 +102,7 @@ class DatabaseUserProfileRepository:
             data_source=DataSource.DATABASE,
             memory_source=record.memory_source,
             profile_persisted=True,
+            degraded=bool(record.warnings),
             explanation=record.explanation,
             warnings=list(record.warnings or []),
         )

@@ -24,6 +24,31 @@ class HealthResponse(BaseModel):
     app_name: str = Field(description="Configured application name.")
     version: str = Field(description="Configured application version.")
     environment: str = Field(description="Current runtime environment.")
+    llm_provider: str = Field(default="mock", description="Configured LLM provider.")
+    llm_configured: bool = Field(
+        default=True,
+        description="Whether the configured provider has required settings.",
+    )
+    redis_configured: bool = Field(
+        default=False,
+        description="Whether Redis memory is enabled; no connection probe is made.",
+    )
+    database_configured: bool = Field(
+        default=True,
+        description="Whether a database URL is configured; no connection probe is made.",
+    )
+    trace_store_status: Literal["memory"] = Field(
+        default="memory",
+        description="Execution traces are bounded in-process storage.",
+    )
+    security_enabled: bool = Field(
+        default=True,
+        description="Whether baseline prompt-risk checks are enabled.",
+    )
+    evaluation_enabled: bool = Field(
+        default=True,
+        description="Whether the offline evaluation module is enabled.",
+    )
 
 
 @router.get(
@@ -34,15 +59,26 @@ class HealthResponse(BaseModel):
 async def health(
     settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> HealthResponse:
-    """Return basic process health and build metadata.
+    """Return process health and non-secret configuration visibility.
 
-    This endpoint intentionally checks only that the application can serve
-    requests. It does not probe databases, caches, or LLM providers because
-    none are part of phase one.
+    This endpoint intentionally does not probe databases, caches, or LLM
+    providers. It reports configuration state only, so health checks never make
+    network calls or expose credentials.
     """
+    llm_configured = settings.llm_provider == "mock" or (
+        bool(settings.llm_api_key.get_secret_value().strip())
+        and settings.llm_base_url is not None
+        and settings.llm_model.strip() != "mock-llm-v1"
+    )
     return HealthResponse(
         status="healthy",
         app_name=settings.app_name,
         version=settings.app_version,
         environment=settings.app_env.value,
+        llm_provider=settings.llm_provider,
+        llm_configured=llm_configured,
+        redis_configured=settings.redis_enabled,
+        database_configured=bool(settings.database_url),
+        security_enabled=settings.security_check_enabled,
+        evaluation_enabled=settings.evaluation_enabled,
     )

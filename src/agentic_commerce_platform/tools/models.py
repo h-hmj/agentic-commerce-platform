@@ -2,16 +2,32 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from agentic_commerce_platform.domain.agent_models import UserProfileOutput
 from agentic_commerce_platform.domain.enums import DataSource
 from agentic_commerce_platform.domain.models import PlatformModel, Product
+
+_DANGEROUS_INPUT = re.compile(
+    r"(\.\.[/\\]|/etc/|;\s*(rm|curl|wget)\b|\|\s*(sh|bash)\b|"
+    r"`|\$\(|<\s*(script|iframe)\b|os\.system|subprocess)",
+    re.IGNORECASE,
+)
+_IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
+
+
+def _validate_safe_text(value: str, field_name: str) -> str:
+    """Reject obvious path/shell/markup injection in structured arguments."""
+    if _DANGEROUS_INPUT.search(value):
+        raise ValueError(f"{field_name} contains a disallowed path/shell pattern")
+    return value
+
 
 __all__ = [
     "BaseTool",
@@ -37,6 +53,10 @@ class ToolErrorCode(StrEnum):
     TIMEOUT = "tool_timeout"
     CALL_LIMIT_EXCEEDED = "tool_call_limit_exceeded"
     EXECUTION_FAILED = "tool_execution_failed"
+    CAPABILITY_DENIED = "tool_capability_denied"
+    USER_SCOPE_DENIED = "tool_user_scope_denied"
+    SECURITY_BLOCKED = "tool_security_blocked"
+    FAILURE_BUDGET_EXHAUSTED = "tool_failure_budget_exhausted"
 
 
 class SearchCatalogInput(PlatformModel):
@@ -48,6 +68,14 @@ class SearchCatalogInput(PlatformModel):
     max_price: Decimal | None = Field(default=None, ge=Decimal("0"))
     limit: int = Field(default=10, ge=1, le=50)
     in_stock_only: bool = Field(default=True)
+
+    @field_validator("query", "category")
+    @classmethod
+    def validate_safe_query_text(cls, value: str | None) -> str | None:
+        """Reject shell/path/markup payloads in catalog search text."""
+        if value is not None:
+            _validate_safe_text(value, "query/category")
+        return value
 
     @model_validator(mode="after")
     def validate_price_range(self) -> SearchCatalogInput:
@@ -77,6 +105,15 @@ class CheckInventoryInput(PlatformModel):
 
     product_id: str = Field(min_length=1, max_length=64)
 
+    @field_validator("product_id")
+    @classmethod
+    def validate_product_id(cls, value: str) -> str:
+        """Require a safe catalog identifier, not a path or shell fragment."""
+        _validate_safe_text(value, "product_id")
+        if not _IDENTIFIER.fullmatch(value):
+            raise ValueError("product_id has an invalid format")
+        return value
+
 
 class CheckInventoryOutput(PlatformModel):
     """Inventory result with an explicit missing-record state."""
@@ -95,6 +132,15 @@ class GetUserProfileInput(PlatformModel):
     """Validated arguments for the user profile tool."""
 
     user_id: str = Field(min_length=1, max_length=128)
+
+    @field_validator("user_id")
+    @classmethod
+    def validate_user_id(cls, value: str) -> str:
+        """Require a safe opaque user identifier."""
+        _validate_safe_text(value, "user_id")
+        if not _IDENTIFIER.fullmatch(value):
+            raise ValueError("user_id has an invalid format")
+        return value
 
 
 class GetUserProfileOutput(PlatformModel):
@@ -118,6 +164,8 @@ class ToolExecutionResult(PlatformModel):
     error_code: str | None = Field(default=None, max_length=64)
     error_message: str | None = Field(default=None, max_length=1000)
     latency_ms: float = Field(default=0.0, ge=0.0)
+    attempts: int = Field(default=1, ge=1, le=10)
+    retry_count: int = Field(default=0, ge=0, le=9)
     warnings: list[str] = Field(default_factory=list, max_length=20)
 
     @model_validator(mode="after")
@@ -139,7 +187,12 @@ class ToolDefinition:
     input_model: type[BaseModel]
     output_model: type[BaseModel]
     allowed_agents: frozenset[str]
+    required_capabilities: frozenset[str] = frozenset()
+    read_only: bool = True
+    data_scope: Literal["public", "current_user", "admin"] = "public"
+    max_calls: int = 2
     timeout_seconds: float = 5.0
+    max_retries: int = 0
 
     def llm_schema(self) -> dict[str, Any]:
         """Return an OpenAI-compatible function schema."""
@@ -159,6 +212,7 @@ class ToolCallBudget:
 
     max_calls: int
     used: int = 0
+    per_tool_used: dict[str, int] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.max_calls <= 0:
@@ -169,10 +223,20 @@ class ToolCallBudget:
         """Return remaining calls without consuming one."""
         return max(0, self.max_calls - self.used)
 
-    def consume(self) -> bool:
-        """Consume one call; return false when the budget is exhausted."""
+    def consume(
+        self,
+        tool_name: str | None = None,
+        *,
+        per_tool_max: int | None = None,
+    ) -> bool:
+        """Consume one call, optionally enforcing a per-tool cap."""
         if self.used >= self.max_calls:
             return False
+        if tool_name is not None and per_tool_max is not None:
+            used_for_tool = self.per_tool_used.get(tool_name, 0)
+            if used_for_tool >= per_tool_max:
+                return False
+            self.per_tool_used[tool_name] = used_for_tool + 1
         self.used += 1
         return True
 

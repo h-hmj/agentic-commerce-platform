@@ -15,6 +15,7 @@ __all__ = [
     "ConfigurationError",
     "EcommercePlatformError",
     "ExternalServiceError",
+    "SecurityViolation",
 ]
 
 
@@ -80,6 +81,13 @@ class AgentExecutionError(EcommercePlatformError):
             merged_details.setdefault("agent_name", agent_name)
         self.agent_name = agent_name
         super().__init__(message, code=code, details=merged_details)
+
+
+class SecurityViolation(EcommercePlatformError):
+    """Raised when untrusted input violates the baseline security policy."""
+
+    default_code = "security_violation"
+    default_message = "Input rejected by the security policy."
 
 
 class ExternalServiceError(EcommercePlatformError):

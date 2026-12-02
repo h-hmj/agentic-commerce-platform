@@ -7,12 +7,15 @@
 - **阶段三：Supervisor、多 Agent 协作与 LangGraph 工作流**
 - **阶段四：真实数据检索、RAG、用户画像持久化与记忆**
 - **阶段 4.5：真实 LLM、Tool Calling 与 Agent 执行轨迹**
+- **阶段五：Agent 安全、可靠性、自动评估与工程化**
 
 阶段三通过 **真实编译的 LangGraph StateGraph** 将五个专业 Agent 串成可执行流程，
 并由 `SupervisorOrchestrator` 负责依赖注入、执行、错误降级和响应聚合。阶段四在
 保持该拓扑不变的前提下加入 SQLite/SQLAlchemy 持久化、Redis/InMemory 记忆、确定性
 本地 Embedding、向量检索和画像持久化。阶段 4.5 增加可配置的 OpenAI 兼容 Provider、
-结构化工具注册/执行、CatalogAgent 工具调用和内存执行轨迹。
+结构化工具注册/执行、CatalogAgent 工具调用和内存执行轨迹。阶段五增加基础
+Prompt Injection 检测、工具 capability/用户范围、超时重试、失败预算、降级标记、
+Trace 增强、离线评估和 Dockerfile。
 
 > **重要边界**
 >
@@ -27,13 +30,17 @@
 >   `RUN_REDIS_INTEGRATION=1` 显式开启。Redis 不可用时显式降级，不伪造写入成功。
 > - 本地 RAG 使用确定性哈希 Embedding 和进程内/SQLite 向量索引，不是生产语义检索。
 > - Tool Calling 是项目内的 OpenAI-compatible 协议实现，不是 MCP，也不是完整安全平台。
-> - 执行轨迹默认只存在进程内存，不持久化，也不等同于分布式可观测性平台。
+> - 阶段五的 Prompt 风险检测只是可测试的基础防护，不是完整 Prompt Injection 防御。
+> - 失败预算不是分布式熔断器；执行轨迹只存在进程内存，不是审计/可观测性平台。
+> - 离线评估是工程正确性评估，不是真实 LLM 质量评估或在线评估平台。
+> - Dockerfile 已提供；本机 Docker daemon 未运行，未完成实际镜像构建验证。
 > - 没有真实支付/订单/WMS、Human-in-the-loop、完整 Agent 评估平台或分布式部署。
 > - MarketingAgent 只做基础敏感词检查，不声称完成完整广告法审查。
 >
 > 详细设计、数据优先级和未验证项见
-> [阶段四架构](docs/phase-4-architecture.md) 与
-> [阶段 4.5 架构](docs/phase-4.5-architecture.md)。
+> [阶段四架构](docs/phase-4-architecture.md)、
+> [阶段 4.5 架构](docs/phase-4.5-architecture.md) 与
+> [阶段五架构](docs/phase-5-architecture.md)。
 
 ## 阶段目标
 
@@ -87,9 +94,16 @@
   - `search_catalog`、`check_inventory`、`get_user_profile` 工具。
   - CatalogAgent 的 LLM 工具选择与安全降级。
   - 内存 Agent/工具执行轨迹和 `GET /api/v1/traces/{trace_id}`。
+- 阶段五：
+  - `InputSafetyChecker` 基础 Prompt 风险检测和安全工具阻断。
+  - capability、data_scope、用户范围、危险参数格式和 Tool allowlist 校验。
+  - LLM 有限重试/指数退避；只读 Tool 重试；Agent/Workflow 总超时。
+  - 请求级失败预算和快速的降级状态。
+  - Trace 增加 retry、security、degradation、error_code 事件。
+  - 离线自动评估 `python -m agentic_commerce_platform.evaluation.run`。
+  - 健康检查扩展和最小 Dockerfile。
 - 阶段一 skeleton API 继续兼容。
-- 全部测试通过；具体数量见
-  [阶段 4.5 验收](docs/phase-4.5-acceptance.md)。
+- 全部测试通过；具体数量见 [阶段五验收](docs/phase-5-acceptance.md)。
 
 ## 阶段四快速开始
 
@@ -144,6 +158,54 @@ LLM_TIMEOUT_SECONDS=20
 缺少密钥、Base URL 或真实模型名时，Provider 构建立即返回明确配置错误，不会伪造调用。
 当前测试使用 `httpx.MockTransport` 验证真实 Provider 的 HTTP 协议和错误映射，没有
 默认访问真实 LLM。
+
+## 阶段五运行
+
+```powershell
+# 安装开发依赖
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+
+# 完整离线测试
+.\.venv\Scripts\python.exe -m pytest -q
+
+# 离线评估（默认 Mock + 内存适配器）
+.\.venv\Scripts\python.exe -m agentic_commerce_platform.evaluation.run
+
+# 启动服务
+.\.venv\Scripts\python.exe -m uvicorn agentic_commerce_platform.api.app:app --host 127.0.0.1 --port 8012
+
+# 健康检查
+Invoke-RestMethod http://127.0.0.1:8012/health
+```
+
+Dockerfile 启动方式：
+
+```powershell
+docker build -t agentic-commerce-platform:phase5 .
+docker run --rm -p 8000:8000 agentic-commerce-platform:phase5
+```
+
+默认镜像使用 `LLM_PROVIDER=mock`，不包含真实 API Key。不要把 `.env` 或密钥 COPY
+进镜像。当前机器 Docker daemon 未运行，因此只完成 Dockerfile 静态检查。
+
+安全检查流程：
+
+```text
+用户查询/不可信商品文本
+  → InputSafetyChecker
+  → 高风险：禁止工具调用并记录 security event
+  → 低风险：继续但记录 warning
+  → ToolRegistry allowlist
+  → ToolCallPolicy capability/data_scope
+  → Pydantic 参数/输出校验
+  → ToolExecutor
+```
+
+评估指标包括 `workflow_success_rate`、`valid_schema_rate`、
+`inventory_constraint_pass_rate`、`unauthorized_tool_call_rate`、
+`hallucinated_product_rate`、`fallback_correctness_rate`、
+`trace_completeness_rate`、`sensitive_data_leak_rate` 和
+`average_latency_ms`。这是离线工程评估，不是在线 LLM 质量评估。
 
 ## 阶段三架构
 
@@ -422,6 +484,10 @@ curl -X POST http://127.0.0.1:8000/api/v1/workflow/recommend \
 | `infrastructure/database/` | SQLAlchemy 表、Repository、种子和迁移入口 |
 | `infrastructure/cache/` | Redis/InMemory 记忆适配器 |
 | `infrastructure/vector_store/` | 确定性 Embedding 和本地向量索引 |
+| `infrastructure/security/checker.py` | 基础 Prompt 风险检测 |
+| `tools/security.py` | capability、data_scope、失败预算 |
+| `evaluation/` | 离线评估数据集、Runner 和 CLI |
+| `Dockerfile` / `.dockerignore` | 最小容器启动定义；未实际构建 |
 
 默认离线模式返回 `data_source=in_memory_demo`；`USE_REAL_ADAPTERS=true` 时返回
 `data_source=database`。RAG 和画像来源分别通过 `retrieval_source`、`memory_source`
@@ -429,12 +495,14 @@ curl -X POST http://127.0.0.1:8000/api/v1/workflow/recommend \
 
 ## 当前未实现
 
-- MCP、A2A、完整 Prompt 管理、Prompt Injection 完整防御。
+- MCP、A2A、完整 Prompt 管理、完整 Prompt Injection/内容安全防御。
+- 生产级鉴权、RBAC、多租户、限流和审计。
 - Redis 集群/故障注入、PostgreSQL/MySQL 服务的集成测试与集群部署。
 - 生产级向量数据库、语义 Embedding 模型和检索质量评估。
+- 在线评估平台、真实 LLM 质量评估、SLA。
 - HITL、Checkpoint 持久化、多轮完整对话管理。
 - Prometheus/OpenTelemetry 平台、Kafka、真实订单/支付/WMS。
-- 真实广告法审查、鉴权、限流、生产部署和前端。
+- 真实广告法审查、生产部署和前端。
 
 ## 目录结构
 
@@ -574,6 +642,20 @@ Copy-Item .env.example .env
 | `LLM_BASE_URL` | 空 | 真实 Provider 必填，例如 `https://api.example.com/v1` |
 | `LLM_MODEL` | `mock-llm-v1` | 真实 Provider 必须设置为真实模型名 |
 | `LLM_TIMEOUT_SECONDS` | `20` | 单次真实 LLM 请求超时 |
+| `LLM_MAX_RETRIES` | `1` | 可重试 LLM 失败的最大重试 |
+| `LLM_BACKOFF_SECONDS` | `0.2` | 指数退避初始值 |
+| `LLM_MAX_BACKOFF_SECONDS` | `2` | 最大退避 |
+| `LLM_RETRY_ON_RATE_LIMIT` | `true` | 是否有限重试 429 |
+| `TOOL_MAX_CALLS` | `2` | 每次 Agent 逻辑工具调用上限 |
+| `TOOL_TIMEOUT_SECONDS` | `5` | 单次工具超时上限 |
+| `TOOL_MAX_RETRIES` | `1` | 只读工具有限重试 |
+| `AGENT_TIMEOUT_SECONDS` | `10` | Agent 执行超时 |
+| `WORKFLOW_TIMEOUT_SECONDS` | `30` | LangGraph 工作流总超时 |
+| `SECURITY_CHECK_ENABLED` | `true` | 基础 Prompt 风险检测 |
+| `PROMPT_RISK_MODE` | `block` | 高风险始终禁止工具；低风险记录 warning |
+| `TRACE_MAX_ITEMS` | `500` | 内存 Trace 上限 |
+| `EVALUATION_ENABLED` | `true` | 离线评估能力开关 |
+| `EVALUATION_DATASET_PATH` | `tests/fixtures/evaluation_cases.json` | 默认评估数据 |
 
 ## 测试
 
@@ -615,11 +697,17 @@ tests/regression/test_phase1_phase2_compatibility.py
   - `tests/unit/test_traces.py`
   - `tests/unit/test_catalog_tool_calling.py`
   - `tests/integration/test_phase45_api.py`
+- 阶段五：
+  - `tests/unit/test_phase5_security.py`
+  - `tests/integration/test_phase5_evaluation.py`
+  - `tests/unit/test_llm_providers.py`（重试/401/5xx 扩展）
+  - `tests/unit/test_supervisor.py`（Workflow 超时）
+  - `tests/fixtures/evaluation_cases.json`
 
 当前实际结果：
 
 ```text
-262 passed, 1 skipped, 1 warning
+292 passed, 1 skipped, 1 warning
 ```
 
 唯一 warning 是第三方 FastAPI/Starlette TestClient 对 httpx 的弃用提示，不是项目
@@ -630,12 +718,19 @@ tests/regression/test_phase1_phase2_compatibility.py
 ```powershell
 $env:RUN_REDIS_INTEGRATION = "1"
 .\.venv\Scripts\python.exe -m pytest -q
-# 263 passed, 1 warning
+# 293 passed, 1 warning
 ```
 
 真实 LLM 测试不需要 API Key：新增测试使用 `httpx.MockTransport` 验证 HTTP 协议、
-超时、限流、无效响应和工具参数解析。默认套件不要求 Redis/PostgreSQL/外部向量库，
-不访问真实 LLM。
+超时、限流、401/403 不重试、5xx 重试、无效响应和工具参数解析。默认套件不要求
+Redis/PostgreSQL/外部向量库，不访问真实 LLM。
+
+离线评估命令：
+
+```powershell
+.\.venv\Scripts\python.exe -m agentic_commerce_platform.evaluation.run
+# total=4 passed=4 failed=0
+```
 
 ## 设计决策
 
@@ -650,14 +745,16 @@ $env:RUN_REDIS_INTEGRATION = "1"
 - Redis 故障显式降级并记录警告，不伪造缓存写入成功。
 - Tool Calling 采用“LLM 选择工具、Executor 校验并执行、业务规则决定最终排序”的边界；
   LLM 不能直接写商品、库存或画像事实。
+- 安全检查在服务端执行；高风险查询阻断工具，不依赖 Prompt 自律。
+- 只读工具才允许有限重试；失败预算按请求隔离，不做跨用户全局熔断。
 - 执行轨迹记录失败被隔离，不能改变主业务结果。
 - 默认测试离线；真实 SQLite 使用隔离临时数据库。
 
 ## 后续阶段规划
 
-1. **阶段五：HITL 与运营能力**：人工审批、可中断工作流、真实营销合规。
-2. **阶段六：可观测性与评估**：OpenTelemetry、Prometheus、执行轨迹、自动评估。
-3. **阶段七：生产部署**：鉴权、限流、异步数据库、Redis/向量集群和分布式调度。
+1. **阶段六：HITL 与运营能力**：人工审批、可中断工作流、真实营销合规。
+2. **阶段七：生产可观测性**：OpenTelemetry、Prometheus、持久化 Trace 和告警。
+3. **阶段八：生产部署**：鉴权、RBAC、限流、异步数据库、Redis/向量集群和分布式调度。
 
 ## 设计文档
 
@@ -669,3 +766,5 @@ $env:RUN_REDIS_INTEGRATION = "1"
 - [阶段四验收记录](docs/phase-4-acceptance.md)
 - [阶段 4.5 架构说明](docs/phase-4.5-architecture.md)
 - [阶段 4.5 验收记录](docs/phase-4.5-acceptance.md)
+- [阶段五架构说明](docs/phase-5-architecture.md)
+- [阶段五验收记录](docs/phase-5-acceptance.md)

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 from typing import Any
 from urllib.parse import urlparse
 
@@ -16,6 +18,8 @@ from agentic_commerce_platform.infrastructure.llm.models import (
 )
 
 __all__ = ["OpenAICompatibleLLMProvider"]
+
+logger = logging.getLogger(__name__)
 
 
 class OpenAICompatibleLLMProvider:
@@ -34,6 +38,10 @@ class OpenAICompatibleLLMProvider:
         timeout_seconds: float = 20.0,
         max_tokens: int = 512,
         temperature: float = 0.2,
+        max_retries: int = 1,
+        backoff_seconds: float = 0.2,
+        max_backoff_seconds: float = 2.0,
+        retry_on_rate_limit: bool = True,
         client: httpx.AsyncClient | None = None,
     ) -> None:
         """Validate configuration and optionally inject an HTTP client."""
@@ -53,6 +61,10 @@ class OpenAICompatibleLLMProvider:
             raise ValueError("timeout_seconds must be positive")
         if max_tokens <= 0:
             raise ValueError("max_tokens must be positive")
+        if max_retries < 0 or max_retries > 5:
+            raise ValueError("max_retries must be between 0 and 5")
+        if backoff_seconds < 0 or max_backoff_seconds < backoff_seconds:
+            raise ValueError("invalid retry backoff configuration")
 
         self._api_key = normalized_key
         self._base_url = normalized_base
@@ -60,6 +72,10 @@ class OpenAICompatibleLLMProvider:
         self._timeout_seconds = float(timeout_seconds)
         self._max_tokens = max_tokens
         self._temperature = temperature
+        self._max_retries = max_retries
+        self._backoff_seconds = float(backoff_seconds)
+        self._max_backoff_seconds = float(max_backoff_seconds)
+        self._retry_on_rate_limit = retry_on_rate_limit
         self._client = client
 
     @property
@@ -138,6 +154,44 @@ class OpenAICompatibleLLMProvider:
         return payload
 
     async def _request(self, payload: dict[str, Any]) -> LLMCompletion:
+        """POST with bounded retries for transient provider failures."""
+        retries = 0
+        while True:
+            try:
+                completion = await self._request_once(payload)
+            except ExternalServiceError as exc:
+                if retries >= self._max_retries or not self._retryable(exc):
+                    raise
+                retries += 1
+                delay = min(
+                    self._max_backoff_seconds,
+                    self._backoff_seconds * (2 ** (retries - 1)),
+                )
+                logger.warning(
+                    "llm_request_retrying",
+                    extra={
+                        "attempt": retries,
+                        "error_code": exc.code,
+                        "provider": self.provider_name,
+                    },
+                )
+                if delay > 0:
+                    await asyncio.sleep(delay)
+                continue
+            return completion.model_copy(update={"retry_count": retries})
+
+    def _retryable(self, exc: ExternalServiceError) -> bool:
+        """Only retry transient network/timeout/5xx/bounded-429 failures."""
+        if exc.code in {"llm_timeout", "llm_unavailable"}:
+            return True
+        if exc.code == "llm_rate_limited":
+            return self._retry_on_rate_limit
+        if exc.code == "llm_http_error":
+            status = exc.details.get("status_code")
+            return isinstance(status, int) and status >= 500
+        return False
+
+    async def _request_once(self, payload: dict[str, Any]) -> LLMCompletion:
         """POST one request and map transport/protocol errors to safe exceptions."""
         owned_client = self._client is None
         client = self._client or httpx.AsyncClient()

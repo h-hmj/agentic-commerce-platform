@@ -206,6 +206,7 @@ class UserProfileAgent(BaseAgent):
             data_source=data_source,
             memory_source=memory_source,
             profile_persisted=False,
+            degraded=bool(warnings),
             explanation=explanation,
             warnings=warnings,
         )
@@ -228,6 +229,7 @@ class UserProfileAgent(BaseAgent):
             update={
                 "profile_persisted": profile_persisted,
                 "warnings": list(dict.fromkeys(warnings)),
+                "degraded": bool(warnings),
             }
         )
         if self._memory_store is not None:
@@ -256,6 +258,7 @@ class UserProfileAgent(BaseAgent):
             agent_name=self.name,
             success=True,
             confidence=final_output.confidence,
+            degraded=final_output.degraded,
             data=final_output.model_dump(mode="json"),
         )
 

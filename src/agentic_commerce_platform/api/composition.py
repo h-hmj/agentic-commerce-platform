@@ -43,6 +43,9 @@ from agentic_commerce_platform.infrastructure.observability.trace_recorder impor
 from agentic_commerce_platform.infrastructure.observability.trace_store import (
     InMemoryTraceStore,
 )
+from agentic_commerce_platform.infrastructure.security.checker import (
+    InputSafetyChecker,
+)
 from agentic_commerce_platform.infrastructure.vector_store import (
     DeterministicEmbeddingProvider,
     InMemoryVectorStore,
@@ -163,8 +166,12 @@ def build_phase4_resources(
         vector_store = InMemoryVectorStore()
 
     memory_store = _build_memory_store(settings)
-    trace_store = InMemoryTraceStore()
+    trace_store = InMemoryTraceStore(max_entries=settings.trace_max_items)
     trace_recorder = TraceRecorder(trace_store, logger_instance=logger)
+    security_checker = InputSafetyChecker(
+        enabled=settings.security_check_enabled,
+        mode=settings.prompt_risk_mode,
+    )
     embedding_provider = DeterministicEmbeddingProvider(
         dimensions=settings.embedding_dimensions,
         model_name=settings.embedding_model,
@@ -191,6 +198,7 @@ def build_phase4_resources(
         memory_store=memory_store,
         cache_ttl_seconds=settings.profile_cache_ttl_seconds,
         trace_recorder=trace_recorder,
+        agent_timeout_seconds=settings.agent_timeout_seconds,
     )
     tool_registry = build_default_tool_registry(
         catalog_repository=catalog_repository,
@@ -198,10 +206,13 @@ def build_phase4_resources(
         profile_service=profile_service,
         retrieval_service=retrieval_service,
         user_repository=user_repository,
+        security_checker=security_checker,
     )
     tool_executor = build_tool_executor(
         tool_registry,
         trace_recorder=trace_recorder,
+        max_retries=settings.tool_max_retries,
+        timeout_seconds=settings.tool_timeout_seconds,
     )
     catalog_service = CatalogService(
         catalog_repository,
@@ -209,21 +220,31 @@ def build_phase4_resources(
         retrieval_service=retrieval_service,
         tool_registry=tool_registry,
         tool_executor=tool_executor,
+        max_tool_calls=settings.tool_max_calls,
         trace_recorder=trace_recorder,
+        security_checker=security_checker,
+        agent_timeout_seconds=settings.agent_timeout_seconds,
     )
-    memory_service = MemoryService(memory_store, behavior_repository)
+    memory_service = MemoryService(
+        memory_store,
+        behavior_repository,
+        security_checker=security_checker,
+    )
     recommendation_agent = RecommendationAgent(
         llm_provider,
         trace_recorder=trace_recorder,
+        timeout_seconds=settings.agent_timeout_seconds,
     )
     inventory_agent = InventoryAgent(
         inventory_repository,
         llm_provider,
         trace_recorder=trace_recorder,
+        timeout_seconds=settings.agent_timeout_seconds,
     )
     marketing_agent = MarketingAgent(
         llm_provider,
         trace_recorder=trace_recorder,
+        timeout_seconds=settings.agent_timeout_seconds,
     )
     supervisor = SupervisorOrchestrator(
         profile_agent=profile_service.agent,

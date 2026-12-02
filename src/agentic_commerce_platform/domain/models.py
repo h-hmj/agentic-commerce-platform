@@ -213,6 +213,15 @@ class AgentResult(PlatformModel):
         max_length=64,
         description="Optional in-memory execution trace identifier.",
     )
+    error_code: str | None = Field(
+        default=None,
+        max_length=64,
+        description="Stable failure code when known.",
+    )
+    degraded: bool = Field(
+        default=False,
+        description="Whether the agent returned a safe degraded result.",
+    )
     data: dict[str, Any] = Field(
         default_factory=dict,
         description="Agent-specific structured output.",

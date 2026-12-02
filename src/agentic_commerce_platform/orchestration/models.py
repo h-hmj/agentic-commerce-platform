@@ -47,6 +47,10 @@ class WorkflowRecommendationResponse(PlatformModel):
         max_length=20,
         description="In-memory execution trace IDs for GET /api/v1/traces/{id}.",
     )
+    degraded: bool = Field(
+        default=False,
+        description="Whether any agent result used a safe degraded fallback.",
+    )
     llm_provider: str = Field(default="mock", min_length=1, max_length=32)
     messages: list[str] = Field(default_factory=list)
 
@@ -56,6 +60,8 @@ class WorkflowRecommendationResponse(PlatformModel):
         product_ids = [product.product_id for product in self.products]
         if len(product_ids) != len(set(product_ids)):
             raise ValueError("final products must be unique")
+        if any(product.stock <= 0 for product in self.products):
+            raise ValueError("final products must have positive inventory")
 
         unavailable_ids = {
             product.product_id for product in self.unavailable_products

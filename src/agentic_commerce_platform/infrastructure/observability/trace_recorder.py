@@ -7,9 +7,15 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
+from agentic_commerce_platform.domain.security_models import (
+    SecurityDecision,
+    SecurityEvent,
+    risk_rank,
+)
 from agentic_commerce_platform.domain.trace_models import (
     AgentExecutionTrace,
     ToolCallTrace,
+    TraceEvent,
 )
 from agentic_commerce_platform.infrastructure.observability.summaries import (
     summarize_payload,
@@ -79,6 +85,8 @@ class TraceRecorder:
         error_message: str | None = None,
         warnings: list[str] | None = None,
         data_source: str | None = None,
+        error_code: str | None = None,
+        degraded: bool = False,
     ) -> None:
         """Finalize and store a trace; failures are logged and swallowed."""
         if trace is None:
@@ -90,6 +98,7 @@ class TraceRecorder:
                     "latency_ms": max(0.0, latency_ms),
                     "output_summary": summarize_payload(output_summary),
                     "status": status,
+                    "error_code": error_code or trace.error_code,
                     "error_type": error_type,
                     "error_message": (
                         summarize_payload(error_message)
@@ -98,6 +107,7 @@ class TraceRecorder:
                     ),
                     "warnings": list(dict.fromkeys(warnings or trace.warnings)),
                     "data_source": data_source or trace.data_source,
+                    "degraded": degraded or trace.degraded,
                 }
             )
             self._store.put(finished)
@@ -128,6 +138,9 @@ class TraceRecorder:
         status: str,
         error_type: str | None = None,
         error_message: str | None = None,
+        error_code: str | None = None,
+        attempts: int = 1,
+        retry_count: int = 0,
         warnings: list[str] | None = None,
     ) -> None:
         """Append a bounded tool call summary to the parent agent trace."""
@@ -142,6 +155,9 @@ class TraceRecorder:
                 ended_at=ended_at,
                 latency_ms=max(0.0, latency_ms),
                 status=status,
+                attempts=attempts,
+                retry_count=retry_count,
+                error_code=error_code,
                 error_type=error_type,
                 error_message=(
                     summarize_payload(error_message)
@@ -150,6 +166,130 @@ class TraceRecorder:
                 ),
                 warnings=list(warnings or []),
             )
+            if len(trace.tool_calls) >= 20:
+                trace.tool_calls.pop(0)
             trace.tool_calls.append(call)
         except Exception:
             self._logger.warning("tool_trace_record_failed", exc_info=True)
+
+    def record_event(
+        self,
+        trace: AgentExecutionTrace | None,
+        *,
+        event_type: str,
+        status: str = "info",
+        message: str = "",
+        data: Any = None,
+    ) -> None:
+        """Append a lifecycle/reliability event without changing the result."""
+        if trace is None:
+            return
+        try:
+            if len(trace.events) >= 50:
+                trace.events.pop(0)
+            trace.events.append(
+                TraceEvent(
+                    event_type=event_type,
+                    status=status,
+                    message=message[:500],
+                    data=summarize_payload(data or {}),
+                    occurred_at=datetime.now(UTC),
+                )
+            )
+        except Exception:
+            self._logger.warning("trace_event_record_failed", exc_info=True)
+
+    def record_retry(
+        self,
+        trace: AgentExecutionTrace | None,
+        *,
+        attempt: int,
+        reason: str,
+        error_code: str | None = None,
+    ) -> None:
+        """Increment retry count and attach a retry event/warning."""
+        if trace is None:
+            return
+        try:
+            trace.retry_count = min(20, trace.retry_count + 1)
+            warning = f"retry_attempt_{attempt}"
+            if warning not in trace.warnings:
+                trace.warnings.append(warning)
+            self.record_event(
+                trace,
+                event_type="retry",
+                status="warning",
+                message=reason,
+                data={"attempt": attempt, "error_code": error_code},
+            )
+        except Exception:
+            self._logger.warning("trace_retry_record_failed", exc_info=True)
+
+    def record_security(
+        self,
+        trace: AgentExecutionTrace | None,
+        decision: SecurityDecision,
+        *,
+        event_type: str = "security_check",
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        """Attach a security decision, category, and warning to a trace."""
+        if trace is None:
+            return
+        try:
+            if risk_rank(decision.risk_level) > risk_rank(trace.security_risk):
+                trace.security_risk = decision.risk_level
+            if len(trace.security_events) >= 20:
+                trace.security_events.pop(0)
+            trace.security_events.append(
+                SecurityEvent(
+                    event_type=event_type,
+                    risk_level=decision.risk_level,
+                    categories=list(decision.categories),
+                    message="; ".join(decision.reasons[:3])[:300],
+                    source=decision.source,
+                    metadata=summarize_payload(metadata or {}),
+                )
+            )
+            for warning in decision.warnings:
+                if warning not in trace.warnings:
+                    trace.warnings.append(warning)
+            self.record_event(
+                trace,
+                event_type=event_type,
+                status="blocked" if decision.blocked else decision.risk_level.value,
+                message="security policy evaluated untrusted text",
+                data={
+                    "risk_level": decision.risk_level.value,
+                    "categories": decision.categories,
+                    "blocked": decision.blocked,
+                },
+            )
+        except Exception:
+            self._logger.warning("trace_security_record_failed", exc_info=True)
+
+    def record_degradation(
+        self,
+        trace: AgentExecutionTrace | None,
+        *,
+        reason: str,
+        data_source: str | None = None,
+    ) -> None:
+        """Mark a trace as degraded and attach a structured event."""
+        if trace is None:
+            return
+        try:
+            trace.degraded = True
+            if reason not in trace.warnings:
+                trace.warnings.append(reason)
+            if data_source is not None:
+                trace.data_source = data_source
+            self.record_event(
+                trace,
+                event_type="degradation",
+                status="warning",
+                message=reason,
+                data={"data_source": data_source},
+            )
+        except Exception:
+            self._logger.warning("trace_degradation_record_failed", exc_info=True)

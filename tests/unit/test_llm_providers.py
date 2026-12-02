@@ -203,6 +203,112 @@ async def test_openai_compatible_provider_maps_timeout_and_http_errors() -> None
 
 
 @pytest.mark.asyncio
+async def test_openai_provider_retries_5xx_and_does_not_retry_401() -> None:
+    """Transient 5xx retries; auth failures fail immediately."""
+    calls = {"count": 0}
+
+    async def retry_handler(_: httpx.Request) -> httpx.Response:
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return httpx.Response(500, json={"error": "temporary"})
+        return httpx.Response(
+            200,
+            json={
+                "model": "test-model",
+                "choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}],
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(retry_handler)) as client:
+        provider = OpenAICompatibleLLMProvider(
+            api_key=TEST_API_KEY,
+            base_url="https://example.test/v1",
+            model="test-model",
+            max_retries=1,
+            backoff_seconds=0,
+            client=client,
+        )
+        text = await provider.generate("hello")
+    assert text == "ok"
+    assert calls["count"] == 2
+
+    auth_calls = {"count": 0}
+
+    async def auth_handler(_: httpx.Request) -> httpx.Response:
+        auth_calls["count"] += 1
+        return httpx.Response(401, json={"error": "unauthorized"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(auth_handler)) as client:
+        provider = OpenAICompatibleLLMProvider(
+            api_key=TEST_API_KEY,
+            base_url="https://example.test/v1",
+            model="test-model",
+            max_retries=3,
+            backoff_seconds=0,
+            client=client,
+        )
+        with pytest.raises(ExternalServiceError) as auth_error:
+            await provider.generate("hello")
+    assert auth_error.value.code == "llm_http_error"
+    assert auth_calls["count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_openai_provider_retry_limit_is_bounded() -> None:
+    """A provider retry configuration cannot cause unbounded calls."""
+    calls = {"count": 0}
+
+    async def always_500(_: httpx.Request) -> httpx.Response:
+        calls["count"] += 1
+        return httpx.Response(500, json={"error": "down"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(always_500)) as client:
+        provider = OpenAICompatibleLLMProvider(
+            api_key=TEST_API_KEY,
+            base_url="https://example.test/v1",
+            model="test-model",
+            max_retries=2,
+            backoff_seconds=0,
+            client=client,
+        )
+        with pytest.raises(ExternalServiceError) as error:
+            await provider.generate("hello")
+
+    assert error.value.code == "llm_http_error"
+    assert calls["count"] == 3
+
+
+@pytest.mark.asyncio
+async def test_openai_provider_retry_count_is_exposed() -> None:
+    """Retry count is retained for optional trace/metrics integration."""
+    calls = {"count": 0}
+
+    async def handler(_: httpx.Request) -> httpx.Response:
+        calls["count"] += 1
+        if calls["count"] < 2:
+            return httpx.Response(503, json={"error": "temporary"})
+        return httpx.Response(
+            200,
+            json={
+                "model": "test-model",
+                "choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}],
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAICompatibleLLMProvider(
+            api_key=TEST_API_KEY,
+            base_url="https://example.test/v1",
+            model="test-model",
+            max_retries=1,
+            backoff_seconds=0,
+            client=client,
+        )
+        completion = await provider.complete_with_tools([], [])
+    assert completion.retry_count == 1
+
+
+@pytest.mark.asyncio
 async def test_openai_compatible_provider_rejects_invalid_json_and_tool_args() -> None:
     """Malformed bodies and tool arguments are not silently accepted."""
     async with httpx.AsyncClient(

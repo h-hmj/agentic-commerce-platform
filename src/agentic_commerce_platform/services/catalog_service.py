@@ -9,6 +9,9 @@ from agentic_commerce_platform.infrastructure.llm.base import LLMProvider
 from agentic_commerce_platform.infrastructure.observability.trace_recorder import (
     TraceRecorder,
 )
+from agentic_commerce_platform.infrastructure.security.checker import (
+    InputSafetyChecker,
+)
 from agentic_commerce_platform.services.agent_runner import run_agent_for_output
 from agentic_commerce_platform.tools.executor import ToolExecutor
 from agentic_commerce_platform.tools.registry import ToolRegistry
@@ -29,6 +32,8 @@ class CatalogService:
         tool_executor: ToolExecutor | None = None,
         max_tool_calls: int = 2,
         trace_recorder: TraceRecorder | None = None,
+        security_checker: InputSafetyChecker | None = None,
+        agent_timeout_seconds: float = 8.0,
     ) -> None:
         """Create the service and inject its agent dependencies."""
         self._agent = CatalogAgent(
@@ -39,6 +44,8 @@ class CatalogService:
             tool_executor=tool_executor,
             max_tool_calls=max_tool_calls,
             trace_recorder=trace_recorder,
+            security_checker=security_checker,
+            timeout_seconds=agent_timeout_seconds,
         )
 
     @property

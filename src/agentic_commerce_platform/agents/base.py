@@ -108,7 +108,7 @@ class BaseAgent(ABC):
                         f"timeout of {self.timeout_seconds:.3f}s."
                     )
                     if self._can_retry(exc, attempt, max_attempts):
-                        await self._handle_retry(exc, attempt)
+                        await self._handle_retry(exc, attempt, trace=trace)
                         continue
                     return self._failure_result(
                         error,
@@ -117,11 +117,12 @@ class BaseAgent(ABC):
                         attempt,
                         trace=trace,
                         status="timeout",
+                        error_code_override="agent_timeout",
                     )
                 except Exception as exc:
                     error = self._format_error(exc)
                     if self._can_retry(exc, attempt, max_attempts):
-                        await self._handle_retry(exc, attempt)
+                        await self._handle_retry(exc, attempt, trace=trace)
                         continue
                     return self._failure_result(
                         error,
@@ -132,11 +133,15 @@ class BaseAgent(ABC):
                     )
 
                 latency_ms = (time.perf_counter() - started_at) * 1000.0
+                data = raw_result.data if isinstance(raw_result.data, dict) else {}
                 result = raw_result.model_copy(
                     update={
                         "agent_name": self.name,
                         "latency_ms": latency_ms,
                         "trace_id": trace.trace_id if trace is not None else None,
+                        "degraded": bool(
+                            raw_result.degraded or data.get("degraded", False)
+                        ),
                     }
                 )
                 self._finish_trace(trace, result, latency_ms)
@@ -176,8 +181,21 @@ class BaseAgent(ABC):
         """
         return False
 
-    async def _handle_retry(self, exc: BaseException, attempt: int) -> None:
-        """Log a retry decision and wait for the configured backoff."""
+    async def _handle_retry(
+        self,
+        exc: BaseException,
+        attempt: int,
+        *,
+        trace: AgentExecutionTrace | None = None,
+    ) -> None:
+        """Log a retry decision, record it, and wait for the configured backoff."""
+        if self._trace_recorder is not None:
+            self._trace_recorder.record_retry(
+                trace,
+                attempt=attempt,
+                reason=f"Retrying agent after {type(exc).__name__}.",
+                error_code=exc.code if isinstance(exc, EcommercePlatformError) else None,
+            )
         extra: dict[str, Any] = {"attempt": attempt}
         if isinstance(exc, EcommercePlatformError):
             extra["error_code"] = exc.code
@@ -198,6 +216,7 @@ class BaseAgent(ABC):
         *,
         trace: AgentExecutionTrace | None = None,
         status: str = "failed",
+        error_code_override: str | None = None,
     ) -> AgentResult:
         """Log a terminal failure, finish its trace, and build a safe result."""
         latency_ms = (time.perf_counter() - started_at) * 1000.0
@@ -213,6 +232,9 @@ class BaseAgent(ABC):
             extra=extra,
             exc_info=(type(exc), exc, exc.__traceback__),
         )
+        error_code = error_code_override or (
+            exc.code if isinstance(exc, EcommercePlatformError) else None
+        )
         if self._trace_recorder is not None and trace is not None:
             self._trace_recorder.finish_agent(
                 trace,
@@ -222,6 +244,7 @@ class BaseAgent(ABC):
                 error_type=type(exc).__name__,
                 error_message=error,
                 warnings=[],
+                error_code=error_code,
             )
         return AgentResult(
             agent_name=self.name,
@@ -230,6 +253,7 @@ class BaseAgent(ABC):
             error=error,
             confidence=None,
             trace_id=trace.trace_id if trace is not None else None,
+            error_code=error_code,
             data={},
         )
 
@@ -279,6 +303,8 @@ class BaseAgent(ABC):
             error_message=result.error,
             warnings=[str(item) for item in warnings] if isinstance(warnings, list) else [],
             data_source=str(data_source) if data_source is not None else None,
+            error_code=result.error_code,
+            degraded=result.degraded,
         )
 
     @staticmethod

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from agentic_commerce_platform.domain.enums import (
     DataSource,
     RecommendationStatus,
@@ -87,6 +89,32 @@ async def test_supervisor_runs_full_workflow(test_settings) -> None:
     assert response.llm_provider == "mock"
     assert response.errors == []
     assert response.messages
+
+
+class SlowGraph:
+    """Minimal async graph that exceeds the workflow timeout."""
+
+    async def astream(self, state, stream_mode):
+        await asyncio.sleep(0.2)
+        yield state
+
+
+async def test_workflow_timeout_is_bounded_and_structured(test_settings) -> None:
+    """The whole LangGraph execution has a stable timeout and failed state."""
+    timeout_settings = test_settings.model_copy(
+        update={"workflow_timeout_seconds": 0.01}
+    )
+    supervisor = make_supervisor(timeout_settings)
+    supervisor._graph = SlowGraph()  # type: ignore[attr-defined]
+
+    state = await supervisor.run_workflow(
+        make_request(user_id="u-demo-001", query="python"),
+        request_id="workflow-timeout-test",
+    )
+
+    assert state["workflow_status"] is WorkflowStatus.FAILED
+    assert "workflow_timeout" in state["errors"]
+    assert "workflow_timeout" in state["warnings"]
 
 
 async def test_supervisor_run_workflow_returns_typed_state(test_settings) -> None:

@@ -35,6 +35,20 @@ def test_development_defaults_require_no_external_configuration(
     assert settings.llm_base_url is None
     assert settings.llm_model == "mock-llm-v1"
     assert settings.llm_timeout_seconds == 20.0
+    assert settings.llm_max_retries == 1
+    assert settings.llm_backoff_seconds == 0.2
+    assert settings.llm_max_backoff_seconds == 2.0
+    assert settings.llm_retry_on_rate_limit is True
+    assert settings.tool_max_calls == 2
+    assert settings.tool_timeout_seconds == 5.0
+    assert settings.tool_max_retries == 1
+    assert settings.agent_timeout_seconds == 10.0
+    assert settings.workflow_timeout_seconds == 30.0
+    assert settings.security_check_enabled is True
+    assert settings.prompt_risk_mode == "block"
+    assert settings.trace_max_items == 500
+    assert settings.evaluation_enabled is True
+    assert settings.evaluation_dataset_path == "tests/fixtures/evaluation_cases.json"
     assert settings.database_url == "sqlite:///./data/agentic_commerce.db"
     assert settings.use_real_adapters is False
     assert settings.seed_demo_data is True
@@ -139,6 +153,14 @@ def test_dotenv_file_is_supported(
         ({"retrieval_top_k": 0}, "retrieval_top_k"),
         ({"retrieval_score_threshold": 1.1}, "retrieval_score_threshold"),
         ({"vector_store_type": "remote"}, "vector_store_type"),
+        ({"tool_max_calls": 0}, "tool_max_calls"),
+        ({"tool_timeout_seconds": 0}, "tool_timeout_seconds"),
+        ({"agent_timeout_seconds": 0}, "agent_timeout_seconds"),
+        ({"workflow_timeout_seconds": 0}, "workflow_timeout_seconds"),
+        ({"prompt_risk_mode": "allow"}, "prompt_risk_mode"),
+        ({"llm_max_retries": 9}, "llm_max_retries"),
+        ({"llm_backoff_seconds": 3, "llm_max_backoff_seconds": 1}, "llm_max_backoff_seconds"),
+        ({"trace_max_items": 1}, "trace_max_items"),
     ],
 )
 def test_invalid_settings_are_rejected(

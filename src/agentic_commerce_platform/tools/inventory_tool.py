@@ -25,7 +25,12 @@ class InventoryQueryTool(BaseTool):
         input_model=CheckInventoryInput,
         output_model=CheckInventoryOutput,
         allowed_agents=frozenset({"recommendation_agent", "inventory_agent"}),
+        required_capabilities=frozenset({"inventory:read"}),
+        read_only=True,
+        data_scope="public",
+        max_calls=2,
         timeout_seconds=3.0,
+        max_retries=1,
     )
 
     def __init__(

@@ -196,6 +196,10 @@ class UserProfileOutput(PlatformModel):
         default=False,
         description="Whether this profile was persisted to long-term storage.",
     )
+    degraded: bool = Field(
+        default=False,
+        description="Whether profile facts were built through a degraded path.",
+    )
     explanation: str | None = Field(default=None, max_length=1200)
     warnings: list[str] = Field(default_factory=list, max_length=20)
 
@@ -281,6 +285,20 @@ class CatalogOutput(PlatformModel):
         default_factory=list,
         description="Non-fatal retrieval degradation warnings.",
     )
+    degraded: bool = Field(
+        default=False,
+        description="Whether catalog results came through a fallback/degraded path.",
+    )
+
+    @model_validator(mode="after")
+    def validate_unique_products(self) -> CatalogOutput:
+        """Reject duplicate products and impossible matched counts."""
+        ids = [product.product_id for product in self.products]
+        if len(ids) != len(set(ids)):
+            raise ValueError("catalog products must be unique")
+        if self.matched_count < len(self.products):
+            raise ValueError("matched_count cannot be smaller than returned products")
+        return self
 
 
 class RankingReason(PlatformModel):
@@ -353,6 +371,10 @@ class InventoryOutput(PlatformModel):
     purchase_limits: dict[str, int] = Field(default_factory=dict)
     unavailable_reasons: dict[str, str] = Field(default_factory=dict)
     source: DataSource
+    degraded: bool = Field(
+        default=False,
+        description="Whether inventory decisions used a degraded repository path.",
+    )
 
     @model_validator(mode="after")
     def validate_disjoint_products(self) -> InventoryOutput:
@@ -404,6 +426,10 @@ class MarketingOutput(PlatformModel):
 
     copies: list[MarketingCopy] = Field(default_factory=list)
     style: MarketingStyle
+    degraded: bool = Field(
+        default=False,
+        description="Whether copy fell back from the LLM to deterministic templates.",
+    )
 
     @model_validator(mode="after")
     def validate_copy_consistency(self) -> MarketingOutput:

@@ -23,6 +23,9 @@ from agentic_commerce_platform.infrastructure.llm.models import LLMMessage
 from agentic_commerce_platform.infrastructure.observability.trace_recorder import (
     TraceRecorder,
 )
+from agentic_commerce_platform.infrastructure.security.checker import (
+    InputSafetyChecker,
+)
 from agentic_commerce_platform.tools.executor import ToolExecutor
 from agentic_commerce_platform.tools.models import (
     SearchCatalogOutput,
@@ -30,6 +33,7 @@ from agentic_commerce_platform.tools.models import (
     ToolErrorCode,
 )
 from agentic_commerce_platform.tools.registry import ToolRegistry
+from agentic_commerce_platform.tools.security import FailureBudget
 
 __all__ = ["CatalogAgent"]
 
@@ -56,10 +60,11 @@ class CatalogAgent(BaseAgent):
         tool_executor: ToolExecutor | None = None,
         max_tool_calls: int = 2,
         trace_recorder: TraceRecorder | None = None,
+        security_checker: InputSafetyChecker | None = None,
         name: str = "catalog_agent",
         timeout_seconds: float = 8.0,
     ) -> None:
-        """Initialize with repository, LLM, retrieval, and optional tool runtime."""
+        """Initialize with repository, LLM, retrieval, tools, and safety policy."""
         if max_tool_calls <= 0:
             raise ValueError("max_tool_calls must be positive")
         self._catalog_repository = catalog_repository
@@ -68,6 +73,7 @@ class CatalogAgent(BaseAgent):
         self._tool_registry = tool_registry
         self._tool_executor = tool_executor
         self._max_tool_calls = max_tool_calls
+        self._security_checker = security_checker
         super().__init__(
             name=name,
             timeout_seconds=timeout_seconds,
@@ -85,20 +91,40 @@ class CatalogAgent(BaseAgent):
             trace = None
 
         warnings: list[str] = []
-        tool_output, tool_warnings = await self._try_tool_call(request, trace)
+        security_allowed = True
+        if self._security_checker is not None:
+            decision = self._security_checker.check(
+                request.query,
+                source="catalog_query",
+            )
+            if self._trace_recorder is not None:
+                self._trace_recorder.record_security(trace, decision)
+            warnings.extend(decision.warnings)
+            if not decision.tool_calls_allowed:
+                security_allowed = False
+                warnings.append("tool_calls_blocked_by_security")
+
+        tool_output, tool_warnings = await self._try_tool_call(
+            request,
+            trace,
+            user_id=kwargs.get("_user_id"),
+            security_allowed=security_allowed,
+        )
         warnings.extend(tool_warnings)
         if tool_output is not None:
-            if tool_warnings:
-                tool_output = tool_output.model_copy(
-                    update={
-                        "warnings": list(
-                            dict.fromkeys([*tool_output.warnings, *tool_warnings])
-                        )
-                    }
-                )
+            merged_warnings = list(
+                dict.fromkeys([*tool_output.warnings, *warnings, *tool_warnings])
+            )
+            tool_output = tool_output.model_copy(
+                update={
+                    "warnings": merged_warnings,
+                    "degraded": self._is_degraded(merged_warnings),
+                }
+            )
             return AgentResult(
                 agent_name=self.name,
                 success=True,
+                degraded=tool_output.degraded,
                 data=tool_output.model_dump(mode="json"),
             )
 
@@ -121,10 +147,12 @@ class CatalogAgent(BaseAgent):
             retrieval_scores=retrieval_scores,
             retrieval_metadata=retrieval_metadata,
             warnings=warnings,
+            degraded=self._is_degraded(warnings),
         )
         return AgentResult(
             agent_name=self.name,
             success=True,
+            degraded=output.degraded,
             data=output.model_dump(mode="json"),
         )
 
@@ -132,10 +160,14 @@ class CatalogAgent(BaseAgent):
         self,
         request: CatalogInput,
         trace: AgentExecutionTrace | None,
+        *,
+        user_id: str | None,
+        security_allowed: bool,
     ) -> tuple[CatalogOutput | None, list[str]]:
         """Run one LLM tool-calling cycle; return no output to trigger fallback."""
         if (
-            not request.query.strip()
+            not security_allowed
+            or not request.query.strip()
             or self._tool_registry is None
             or self._tool_executor is None
             or not isinstance(self._llm_provider, ToolCallingProvider)
@@ -191,6 +223,7 @@ class CatalogAgent(BaseAgent):
             return None, ["tool_llm_no_call"]
 
         budget = ToolCallBudget(max_calls=self._max_tool_calls)
+        failure_budget = FailureBudget(max_failures=self._max_tool_calls)
         warnings: list[str] = []
         successful_outputs: list[SearchCatalogOutput] = []
         for call in completion.tool_calls:
@@ -199,8 +232,11 @@ class CatalogAgent(BaseAgent):
                     call.name,
                     call.arguments,
                     agent_name=self.name,
+                    user_id=user_id,
+                    request_id=trace.workflow_id if trace is not None else None,
                     trace=trace,
                     budget=budget,
+                    failure_budget=failure_budget,
                 )
             except Exception:
                 logger.warning("catalog_tool_executor_failed", exc_info=True)
@@ -237,10 +273,25 @@ class CatalogAgent(BaseAgent):
             retrieval_metadata={"tool": "search_catalog"},
             warnings=list(dict.fromkeys([*tool_output.warnings, *warnings])),
         )
+        output = output.model_copy(
+            update={"degraded": self._is_degraded([*output.warnings, *warnings])}
+        )
         return output, warnings
 
-    def _direct_search(
+    @staticmethod
+    def _is_degraded(warnings: list[str]) -> bool:
+        """Classify warnings that indicate a real fallback/degraded path."""
+        degraded_tokens = {
+            "retrieval_failed",
+            "tool_calls_blocked_by_security",
+            "untrusted_catalog_content",
+        }
+        return any(
+            warning in degraded_tokens or warning.startswith("tool_")
+            for warning in warnings
+        )
 
+    def _direct_search(
         self,
         request: CatalogInput,
     ) -> tuple[list[Any], str | None, dict[str, float], dict[str, Any], list[str]]:

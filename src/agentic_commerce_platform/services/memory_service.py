@@ -7,8 +7,14 @@ from datetime import datetime
 from typing import Any
 
 from agentic_commerce_platform.domain.data_models import BehaviorEvent
-from agentic_commerce_platform.domain.errors import ExternalServiceError
+from agentic_commerce_platform.domain.errors import (
+    ExternalServiceError,
+    SecurityViolation,
+)
 from agentic_commerce_platform.domain.ports import MemoryStore, UserBehaviorRepository
+from agentic_commerce_platform.infrastructure.security.checker import (
+    InputSafetyChecker,
+)
 
 __all__ = ["MemoryService"]
 
@@ -22,10 +28,13 @@ class MemoryService:
         self,
         memory_store: MemoryStore,
         behavior_repository: UserBehaviorRepository,
+        *,
+        security_checker: InputSafetyChecker | None = None,
     ) -> None:
-        """Inject memory and historical behavior ports."""
+        """Inject memory/history ports and optional input safety policy."""
         self._memory_store = memory_store
         self._behavior_repository = behavior_repository
+        self._security_checker = security_checker
 
     @property
     def memory_source(self) -> str:
@@ -38,6 +47,30 @@ class MemoryService:
         A memory failure is logged and raised as a structured external error; it
         is never reported as a successful Redis write.
         """
+        if self._security_checker is not None:
+            untrusted_values = [
+                event.item_id or "",
+                event.category or "",
+                *[
+                    str(value)
+                    for value in event.metadata.values()
+                    if isinstance(value, (str, int, float))
+                ],
+            ]
+            decision = self._security_checker.check_many(
+                untrusted_values,
+                source="user_behavior",
+            )
+            if not decision.tool_calls_allowed or decision.blocked:
+                logger.warning(
+                    "user_behavior_security_rejected",
+                    extra={"risk_level": decision.risk_level.value},
+                )
+                raise SecurityViolation(
+                    "Behavior input rejected by the security policy.",
+                    details={"risk_level": decision.risk_level.value},
+                )
+
         stored = self._behavior_repository.record_behavior(event)
         try:
             await self._memory_store.record_behavior(stored)

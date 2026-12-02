@@ -128,6 +128,84 @@ class Settings(BaseSettings):
         le=120.0,
         description="Timeout for a single real LLM request.",
     )
+    llm_max_retries: int = Field(
+        default=1,
+        ge=0,
+        le=5,
+        description="Retries for retryable real LLM failures.",
+    )
+    llm_backoff_seconds: float = Field(
+        default=0.2,
+        ge=0.0,
+        le=10.0,
+        description="Initial exponential backoff for LLM retries.",
+    )
+    llm_max_backoff_seconds: float = Field(
+        default=2.0,
+        ge=0.0,
+        le=60.0,
+        description="Maximum backoff between LLM attempts.",
+    )
+    llm_retry_on_rate_limit: bool = Field(
+        default=True,
+        description="Allow bounded retries for HTTP 429.",
+    )
+
+    # Phase-five reliability, security, trace, and evaluation configuration.
+    tool_max_calls: int = Field(
+        default=2,
+        ge=1,
+        le=10,
+        description="Maximum logical tool calls per agent run.",
+    )
+    tool_timeout_seconds: float = Field(
+        default=5.0,
+        gt=0,
+        le=60.0,
+        description="Global cap for a single tool attempt.",
+    )
+    tool_max_retries: int = Field(
+        default=1,
+        ge=0,
+        le=3,
+        description="Retries for read-only tools; side-effecting tools never retry.",
+    )
+    agent_timeout_seconds: float = Field(
+        default=10.0,
+        gt=0,
+        le=120.0,
+        description="Default timeout for one agent execution.",
+    )
+    workflow_timeout_seconds: float = Field(
+        default=30.0,
+        gt=0,
+        le=300.0,
+        description="Overall LangGraph workflow timeout.",
+    )
+    security_check_enabled: bool = Field(
+        default=True,
+        description="Enable baseline prompt-risk checks.",
+    )
+    prompt_risk_mode: Literal["block", "warn"] = Field(
+        default="block",
+        description="High-risk text always blocks tool calls; low-risk mode controls visibility.",
+    )
+    trace_max_items: int = Field(
+        default=500,
+        ge=10,
+        le=10000,
+        description="Maximum in-memory execution traces.",
+    )
+    evaluation_enabled: bool = Field(
+        default=True,
+        description="Expose that the offline evaluation module is available.",
+    )
+    evaluation_dataset_path: str = Field(
+        default="tests/fixtures/evaluation_cases.json",
+        min_length=1,
+        max_length=500,
+        description="Default offline evaluation dataset path.",
+    )
 
     # Phase-four persistence, memory, and retrieval configuration.
     database_url: str = Field(
@@ -287,6 +365,11 @@ class Settings(BaseSettings):
         """Prevent debug mode from being enabled in production."""
         if self.app_env is AppEnvironment.PRODUCTION and self.debug:
             raise ValueError("debug must be false when app_env is production")
+        if self.llm_max_backoff_seconds < self.llm_backoff_seconds:
+            raise ValueError(
+                "llm_max_backoff_seconds must be greater than or equal to "
+                "llm_backoff_seconds"
+            )
         return self
 
 

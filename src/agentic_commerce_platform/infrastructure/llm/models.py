@@ -39,3 +39,4 @@ class LLMCompletion(PlatformModel):
     provider: str = Field(default="mock", min_length=1, max_length=64)
     model: str | None = Field(default=None, max_length=100)
     usage: dict[str, Any] = Field(default_factory=dict)
+    retry_count: int = Field(default=0, ge=0, le=10)

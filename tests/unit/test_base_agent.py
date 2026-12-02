@@ -105,6 +105,7 @@ async def test_base_agent_enforces_timeout() -> None:
     result = await SlowAgent().run()
 
     assert result.success is False
+    assert result.error_code == "agent_timeout"
     assert "TimeoutError" in (result.error or "")
     assert "slow_agent" in (result.error or "")
 

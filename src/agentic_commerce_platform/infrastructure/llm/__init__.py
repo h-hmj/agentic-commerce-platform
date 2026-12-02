@@ -81,5 +81,9 @@ def build_llm_provider(
         base_url=str(settings.llm_base_url),
         model=settings.llm_model,
         timeout_seconds=settings.llm_timeout_seconds,
+        max_retries=settings.llm_max_retries,
+        backoff_seconds=settings.llm_backoff_seconds,
+        max_backoff_seconds=settings.llm_max_backoff_seconds,
+        retry_on_rate_limit=settings.llm_retry_on_rate_limit,
         client=client,
     )
