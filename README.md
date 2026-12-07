@@ -719,7 +719,25 @@ python3 -m venv .venv
 powershell -ExecutionPolicy Bypass -File .\scripts\setup_dev.ps1
 # 离线：
 powershell -ExecutionPolicy Bypass -File .\scripts\setup_dev.ps1 -Wheelhouse .\wheelhouse
+
+# 检查环境是否完整
+powershell -ExecutionPolicy Bypass -File .\scripts\preflight.ps1
+
+# 跑完整验收命令（pytest/regression/ruff/evaluation）
+powershell -ExecutionPolicy Bypass -File .\scripts\run_acceptance.ps1
 ```
+
+如果验收方拿到的是包含 `.venv` 的压缩包：**先删除该 `.venv`**，不要尝试修复或复制
+它；按上面的从零步骤创建。仓库本身不包含 `.venv`，也不应把 `.venv` 作为交付物。
+
+离线环境必须在有网络的同平台机器生成完整 wheelhouse：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build_wheelhouse.ps1 -Output .\wheelhouse
+```
+
+生成后把项目目录和 `wheelhouse/` 一起复制到离线机器。缺少 wheelhouse 时不能离线安装；
+不要伪造成功。
 
 安装后必须用 `.venv` 的 Python 运行测试和 ruff；不要依赖系统 `python` 或全局
 `uvicorn`。

@@ -7,6 +7,21 @@
 
 ## 1. 实际测试结果
 
+### 环境准备
+
+验收压缩包中的 `.venv` 不可移植，不能用于验收；仓库不提交 `.venv`。正确步骤：
+
+```powershell
+Remove-Item -Recurse -Force .venv -ErrorAction SilentlyContinue
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip setuptools wheel
+.\.venv\Scripts\python.exe -m pip install --no-build-isolation -e ".[dev]"
+```
+
+也可以使用 `scripts/setup_dev.ps1`，并用 `scripts/preflight.ps1` 检查。
+离线环境必须先在有网络的同平台机器执行 `scripts/build_wheelhouse.ps1`，再把
+`wheelhouse/` 与项目一起复制；没有 wheelhouse 不能离线安装，不能伪造成功。
+
 ### 全量
 
 ```powershell
@@ -14,7 +29,7 @@
 ```
 
 ```text
-318 passed, 1 skipped, 1 warning in 12.81s
+318 passed, 1 skipped, 1 warning in 13.49s
 ```
 
 跳过的是可选真实 Redis 集成测试。warning 是第三方 Starlette TestClient 对 httpx

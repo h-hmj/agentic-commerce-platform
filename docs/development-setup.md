@@ -93,6 +93,15 @@ python -m pip download --dest wheelhouse `
 python -m pip download --dest wheelhouse .
 ```
 
+项目提供脚本自动完成：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build_wheelhouse.ps1 -Output .\wheelhouse
+```
+
+脚本会下载 `pip`、`setuptools`、`wheel` 和项目的 `.[dev]` 依赖。wheelhouse 必须与
+目标机器的 Python 版本、操作系统和 CPU 架构匹配。
+
 wheelhouse 必须包含：
 
 - `setuptools`、`wheel`（否则 `--no-build-isolation` 仍失败）。
@@ -123,11 +132,19 @@ powershell -ExecutionPolicy Bypass -File .\scripts\setup_dev.ps1 -Wheelhouse .\w
 ### 4.3 验证安装
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip show setuptools wheel pytest pytest-asyncio ruff
+powershell -ExecutionPolicy Bypass -File .\scripts\preflight.ps1
+.\.venv\Scripts\python.exe -m pip show setuptools wheel pytest pytest-asyncio ruff mcp
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m pytest tests/regression -q
 .\.venv\Scripts\python.exe -m ruff check src tests migrations
 .\.venv\Scripts\python.exe -m agentic_commerce_platform.evaluation.run
+```
+
+一键运行验收命令：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\run_acceptance.ps1
+```
 ```
 
 ## 5. 常见问题
