@@ -22,6 +22,7 @@ from agentic_commerce_platform.domain.enums import (
     UserSegment,
 )
 from agentic_commerce_platform.domain.models import PlatformModel, Product
+from agentic_commerce_platform.domain.phase6_models import ProductExplanation
 
 __all__ = [
     "BehaviorSnapshot",
@@ -318,6 +319,10 @@ class RecommendationInput(PlatformModel):
         default_factory=dict,
         description="Optional semantic scores used only as an explainable tie-breaker.",
     )
+    retrieval_sources: dict[str, str] = Field(
+        default_factory=dict,
+        description="Per-product retrieval provenance from the catalog phase.",
+    )
 
 
 class RecommendationOutput(PlatformModel):
@@ -325,6 +330,8 @@ class RecommendationOutput(PlatformModel):
 
     products: list[Product] = Field(default_factory=list)
     ranking_reasons: dict[str, list[RankingReason]] = Field(default_factory=dict)
+    explanations: dict[str, ProductExplanation] = Field(default_factory=dict)
+    warnings: list[str] = Field(default_factory=list, max_length=20)
     strategy: RecommendationStrategy
     filtered_count: int = Field(ge=0)
     confidence: float = Field(ge=0.0, le=1.0)
@@ -337,6 +344,8 @@ class RecommendationOutput(PlatformModel):
             raise ValueError("recommendation products must be unique")
         if set(self.ranking_reasons) != set(product_ids):
             raise ValueError("ranking_reasons must contain exactly the returned product IDs")
+        if self.explanations and set(self.explanations) != set(product_ids):
+            raise ValueError("explanations must contain exactly the returned product IDs")
         return self
 
 

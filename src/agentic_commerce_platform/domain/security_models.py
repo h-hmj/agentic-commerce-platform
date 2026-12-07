@@ -25,6 +25,7 @@ DEFAULT_AGENT_CAPABILITIES: dict[str, frozenset[str]] = {
     "inventory_agent": frozenset({"inventory:read"}),
     "user_profile_agent": frozenset({"profile:read"}),
     "marketing_agent": frozenset(),
+    "mcp_client": frozenset({"catalog:read", "inventory:read", "profile:read"}),
 }
 
 

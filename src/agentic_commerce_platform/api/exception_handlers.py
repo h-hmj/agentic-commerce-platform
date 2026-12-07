@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from agentic_commerce_platform.api.middleware import get_request_id
 from agentic_commerce_platform.domain.errors import (
     AgentExecutionError,
+    ApprovalError,
     ConfigurationError,
     EcommercePlatformError,
     ExternalServiceError,
@@ -131,7 +132,16 @@ def register_exception_handlers(app: FastAPI) -> None:
         exc: EcommercePlatformError,
     ) -> JSONResponse:
         """Log the internal failure but return only a stable public message."""
-        status_code, public_code, public_message = _platform_error_spec(exc)
+        if isinstance(exc, ApprovalError):
+            status_code = exc.http_status
+            public_code = exc.code
+            public_message = {
+                403: "当前操作者无权审批该请求。",
+                404: "审批请求不存在。",
+                409: "审批请求状态冲突或已过期。",
+            }.get(status_code, "审批操作失败。")
+        else:
+            status_code, public_code, public_message = _platform_error_spec(exc)
         logger.error(
             "handled_platform_error: %s",
             exc.message,

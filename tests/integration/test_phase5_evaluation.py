@@ -41,6 +41,16 @@ def test_offline_evaluation_runner_emits_metrics(tmp_path) -> None:
         "trace_completeness_rate",
         "sensitive_data_leak_rate",
         "average_latency_ms",
+        "approval_required_rate",
+        "approval_success_rate",
+        "approval_rejection_rate",
+        "expired_approval_rate",
+        "unauthorized_approval_rate",
+        "mcp_tool_schema_valid_rate",
+        "mcp_tool_permission_violation_rate",
+        "explanation_grounded_rate",
+        "risk_detection_rate",
+        "human_intervention_trace_completeness_rate",
     } == metric_names
     json.dumps(summary.model_dump(mode="json"))
 
@@ -155,6 +165,8 @@ def test_dockerfile_is_static_and_has_no_secret() -> None:
     assert "uvicorn" in content
     assert "HEALTHCHECK" in content
     assert "LLM_API_KEY=" not in content
+    assert "EXPOSE 8000 8020" in content
+    assert "MCP_ENABLED=false" in content
 
 
 def test_app_factory_remains_explicitly_offline() -> None:

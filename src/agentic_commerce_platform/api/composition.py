@@ -17,6 +17,9 @@ from agentic_commerce_platform.domain.ports import (
     UserRepository,
     VectorStore,
 )
+from agentic_commerce_platform.infrastructure.approvals.in_memory import (
+    InMemoryApprovalStore,
+)
 from agentic_commerce_platform.infrastructure.cache.memory_store import InMemoryMemoryStore
 from agentic_commerce_platform.infrastructure.cache.redis_client import RedisMemoryStore
 from agentic_commerce_platform.infrastructure.data import (
@@ -55,6 +58,7 @@ from agentic_commerce_platform.orchestration.supervisor import (
     SupervisorOrchestrator,
     WorkflowRepositories,
 )
+from agentic_commerce_platform.services.approval_service import ApprovalService
 from agentic_commerce_platform.services.catalog_service import CatalogService
 from agentic_commerce_platform.services.embedding_service import EmbeddingService
 from agentic_commerce_platform.services.memory_service import MemoryService
@@ -95,6 +99,7 @@ class Phase4Resources:
     trace_recorder: TraceRecorder
     tool_registry: ToolRegistry
     tool_executor: ToolExecutor
+    approval_service: ApprovalService
     database: DatabaseManager | None = None
 
 
@@ -246,6 +251,14 @@ def build_phase4_resources(
         trace_recorder=trace_recorder,
         timeout_seconds=settings.agent_timeout_seconds,
     )
+    approval_service = ApprovalService(
+        InMemoryApprovalStore(
+            ttl_seconds=settings.approval_ttl_seconds,
+            reviewer_ids={settings.approval_reviewer_id},
+        ),
+        trace_recorder=trace_recorder,
+        reviewer_ids={settings.approval_reviewer_id},
+    )
     supervisor = SupervisorOrchestrator(
         profile_agent=profile_service.agent,
         catalog_agent=catalog_service.agent,
@@ -260,6 +273,8 @@ def build_phase4_resources(
         llm_provider=llm_provider,
         settings=settings,
         logger_instance=logger,
+        approval_service=approval_service,
+        trace_recorder=trace_recorder,
     )
     return Phase4Resources(
         catalog_repository=catalog_repository,
@@ -279,5 +294,6 @@ def build_phase4_resources(
         trace_recorder=trace_recorder,
         tool_registry=tool_registry,
         tool_executor=tool_executor,
+        approval_service=approval_service,
         database=database,
     )

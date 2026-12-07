@@ -174,6 +174,8 @@ def make_supervisor(
     *,
     agent_overrides: dict[str, BaseAgent] | None = None,
     provider: MockLLMProvider | None = None,
+    approval_service: object | None = None,
+    trace_recorder: object | None = None,
 ) -> SupervisorOrchestrator:
     """Build a Supervisor with explicit in-memory dependencies and optional fakes."""
     llm_provider = provider or MockLLMProvider()
@@ -203,6 +205,8 @@ def make_supervisor(
         repositories=repositories,
         llm_provider=llm_provider,
         settings=settings,
+        approval_service=approval_service,  # type: ignore[arg-type]
+        trace_recorder=trace_recorder,  # type: ignore[arg-type]
     )
 
 

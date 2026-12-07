@@ -117,3 +117,41 @@ async def recommend_workflow(
     """
     request_id = get_request_id(request)
     return await service.recommend(payload, request_id=request_id)
+
+
+@router.get(
+    "/workflows/{workflow_id}",
+    response_model=WorkflowRecommendationResponse,
+    tags=["approvals"],
+    summary="Read the last in-process workflow response",
+    responses={404: {"model": ErrorResponse, "description": "Workflow not found."}},
+)
+async def get_workflow(
+    workflow_id: str,
+    service: Annotated[WorkflowService, Depends(get_workflow_service)],
+) -> WorkflowRecommendationResponse:
+    """Return a pending/decided workflow response; memory is process-local."""
+    response = service.get(workflow_id)
+    if response is None:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=404, detail="Workflow response not found.")
+    return response
+
+
+@router.post(
+    "/workflows/{workflow_id}/resume",
+    response_model=WorkflowRecommendationResponse,
+    tags=["approvals"],
+    summary="Resume a workflow after a human approval decision",
+    responses={
+        404: {"model": ErrorResponse, "description": "Workflow/approval not found."},
+        409: {"model": ErrorResponse, "description": "Approval still pending."},
+    },
+)
+async def resume_workflow(
+    workflow_id: str,
+    service: Annotated[WorkflowService, Depends(get_workflow_service)],
+) -> WorkflowRecommendationResponse:
+    """Resume the real LangGraph checkpoint after an approve/reject decision."""
+    return await service.resume(workflow_id)

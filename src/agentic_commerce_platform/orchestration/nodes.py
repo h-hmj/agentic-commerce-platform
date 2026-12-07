@@ -11,9 +11,10 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 from uuid import uuid4
 
+from langgraph.types import interrupt
 from pydantic import BaseModel, ValidationError
 
 from agentic_commerce_platform.agents.base import BaseAgent
@@ -46,7 +47,12 @@ from agentic_commerce_platform.domain.models import (
     Product,
     RecommendationContext,
 )
+from agentic_commerce_platform.domain.phase6_models import ApprovalStatus
 from agentic_commerce_platform.orchestration.state import RecommendationWorkflowState
+
+if TYPE_CHECKING:
+    from agentic_commerce_platform.services.approval_service import ApprovalService
+    from agentic_commerce_platform.services.risk_service import RiskAssessor
 
 __all__ = ["WorkflowNodes"]
 
@@ -83,13 +89,21 @@ class WorkflowNodes:
         recommendation_agent: RecommendationAgent,
         inventory_agent: InventoryAgent,
         marketing_agent: MarketingAgent,
+        approval_service: ApprovalService | None = None,
+        risk_assessor: RiskAssessor | None = None,
     ) -> None:
-        """Store the five explicitly injected agents."""
+        """Store the five explicitly injected agents and optional HITL deps."""
         self._profile_agent = profile_agent
         self._catalog_agent = catalog_agent
         self._recommendation_agent = recommendation_agent
         self._inventory_agent = inventory_agent
         self._marketing_agent = marketing_agent
+        self._approval_service = approval_service
+        if risk_assessor is None:
+            from agentic_commerce_platform.services.risk_service import RiskAssessor
+
+            risk_assessor = RiskAssessor()
+        self._risk_assessor = risk_assessor
 
     @asynccontextmanager
     async def _node_span(
@@ -276,6 +290,7 @@ class WorkflowNodes:
                 candidate_products=candidates,
                 num_items=state.get("num_items", 5),
                 retrieval_scores=state.get("retrieval_scores", {}),
+                retrieval_sources=state.get("retrieval_sources", {}),
             )
             updates["recommendation_input"] = request
             result, output, failure = await self._invoke_agent(
@@ -295,6 +310,12 @@ class WorkflowNodes:
                 updates["failed_stage"] = "recommendation"
             else:
                 updates["ranked_products"] = output.products
+                updates["explanations"] = output.explanations
+                if output.warnings:
+                    updates["warnings"] = [
+                        *fallback_warning,
+                        *output.warnings,
+                    ]
                 if not output.products:
                     updates["warnings"] = [
                         *fallback_warning,
@@ -436,6 +457,96 @@ class WorkflowNodes:
                 ]
             return updates
 
+    async def approval_gate_node(
+        self,
+        state: RecommendationWorkflowState,
+    ) -> RecommendationWorkflowState:
+        """Assess risk and interrupt the LangGraph for high-risk copy approval.
+
+        The node is only part of the optional HITL graph. Low/medium risk passes
+        through. On a real LangGraph interrupt the checkpoint keeps the state;
+        resuming re-enters this node and reads the server-side approval store.
+        """
+        risk = self._risk_assessor.assess(state)
+        updates = RecommendationWorkflowState(
+            risk_assessment=risk,
+            approval_required=risk.requires_approval,
+            approval_status=(
+                ApprovalStatus.PENDING
+                if risk.requires_approval
+                else ApprovalStatus.NOT_REQUIRED
+            ),
+        )
+        if not risk.requires_approval:
+            return updates
+        if self._approval_service is None:
+            updates["errors"] = ["approval_service_unavailable"]
+            updates["warnings"] = ["high_risk_without_hitl_rejected"]
+            updates["workflow_status"] = WorkflowStatus.FAILED
+            return updates
+
+        workflow_id = state.get("request_id", "")
+        request = self._approval_service.get_by_workflow(workflow_id)
+        if request is None:
+            copies = state.get("marketing_copies", [])
+            target = next(
+                (
+                    copy
+                    for copy in copies
+                    if copy.compliance_passed is False
+                ),
+                copies[0] if copies else None,
+            )
+            request = self._approval_service.create(
+                workflow_id=workflow_id,
+                request_type="marketing_release",
+                target_id=target.product_id if target else "marketing",
+                reason="; ".join(
+                    (target.warnings if target else ["marketing_risk_detected"])
+                )[:500],
+                proposed_action="publish_marketing_copy",
+                user_id=state.get("user_id"),
+                risk_level=risk.level,
+            )
+        updates["approval_id"] = request.approval_id
+        updates["approval_status"] = request.status
+        updates["risk_assessment"] = risk.model_copy(
+            update={"approval_id": request.approval_id}
+        )
+
+        if request.status is ApprovalStatus.PENDING:
+            interrupt(
+                {
+                    "approval_id": request.approval_id,
+                    "workflow_id": workflow_id,
+                    "risk_level": risk.level.value,
+                    "target_id": request.target_id,
+                    "proposed_action": request.proposed_action,
+                }
+            )
+            # A real LangGraph resume re-enters this node; the authoritative
+            # decision is in the server-side store, not client-supplied text.
+            request = self._approval_service.get(request.approval_id)
+
+        updates["approval_status"] = request.status
+        updates["approval_decision_reason"] = request.decision_reason
+        updates["approval_operator_id"] = request.decided_by
+        if request.status is ApprovalStatus.APPROVED:
+            updates["warnings"] = ["high_risk_copy_approved_by_human"]
+        elif request.status is ApprovalStatus.REJECTED:
+            updates["workflow_status"] = WorkflowStatus.REJECTED
+            updates["errors"] = ["approval_rejected"]
+            updates["warnings"] = ["high_risk_copy_rejected_by_human"]
+        elif request.status is ApprovalStatus.EXPIRED:
+            updates["workflow_status"] = WorkflowStatus.FAILED
+            updates["errors"] = ["approval_expired"]
+            updates["warnings"] = ["approval_expired_no_publication"]
+        elif request.status is ApprovalStatus.CANCELLED:
+            updates["workflow_status"] = WorkflowStatus.FAILED
+            updates["errors"] = ["approval_cancelled"]
+            updates["warnings"] = ["approval_cancelled_no_publication"]
+        return updates
+
     async def aggregate_node(
         self,
         state: RecommendationWorkflowState,
@@ -452,7 +563,16 @@ class WorkflowNodes:
             products = state.get("available_products", [])
             errors = state.get("errors", [])
             warnings = state.get("warnings", [])
-            workflow_status = self._final_status(products, errors, warnings)
+            approval_status = state.get("approval_status", ApprovalStatus.NOT_REQUIRED)
+            if approval_status is ApprovalStatus.REJECTED:
+                workflow_status = WorkflowStatus.REJECTED
+            elif approval_status in {
+                ApprovalStatus.EXPIRED,
+                ApprovalStatus.CANCELLED,
+            }:
+                workflow_status = WorkflowStatus.FAILED
+            else:
+                workflow_status = self._final_status(products, errors, warnings)
             final_state = RecommendationWorkflowState(
                 completed_at=completed_at,
                 total_latency_ms=total_latency_ms,
@@ -462,6 +582,13 @@ class WorkflowNodes:
                 unavailable_products=state.get("unavailable_products", []),
                 inventory_alerts=state.get("inventory_alerts", []),
                 marketing_copies=state.get("marketing_copies", []),
+                explanations=state.get("explanations", {}),
+                risk_assessment=state.get("risk_assessment"),
+                approval_required=state.get("approval_required", False),
+                approval_id=state.get("approval_id"),
+                approval_status=approval_status,
+                approval_decision_reason=state.get("approval_decision_reason"),
+                approval_operator_id=state.get("approval_operator_id"),
                 final_product_count=len(products),
             )
             logger.info(

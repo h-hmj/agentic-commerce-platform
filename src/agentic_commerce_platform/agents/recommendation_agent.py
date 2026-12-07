@@ -16,6 +16,7 @@ from agentic_commerce_platform.domain.enums import (
     RecommendationStrategy,
 )
 from agentic_commerce_platform.domain.models import AgentResult, Product
+from agentic_commerce_platform.domain.phase6_models import ProductExplanation
 from agentic_commerce_platform.infrastructure.llm.base import LLMProvider
 from agentic_commerce_platform.infrastructure.observability.trace_recorder import (
     TraceRecorder,
@@ -75,10 +76,22 @@ class RecommendationAgent(BaseAgent):
         reasons = {
             candidate.product.product_id: candidate.reasons for candidate in selected
         }
+        explanations: dict[str, ProductExplanation] = {}
+        explanation_warnings: list[str] = []
+        for candidate in selected:
+            try:
+                explanations[candidate.product.product_id] = self._build_explanation(
+                    candidate,
+                    request,
+                )
+            except Exception:
+                explanation_warnings.append("explanation_generation_failed")
         confidence = self._confidence(selected)
         output = RecommendationOutput(
             products=products,
             ranking_reasons=reasons,
+            explanations=explanations,
+            warnings=list(dict.fromkeys(explanation_warnings)),
             strategy=RecommendationStrategy.RULE_BASED_DEMO,
             filtered_count=filtered_count,
             confidence=confidence,
@@ -88,6 +101,67 @@ class RecommendationAgent(BaseAgent):
             success=True,
             confidence=output.confidence,
             data=output.model_dump(mode="json"),
+        )
+
+    @staticmethod
+    def _build_explanation(
+        candidate: _Candidate,
+        request: RecommendationInput,
+    ) -> ProductExplanation:
+        """Build a deterministic explanation exclusively from supplied data."""
+        product = candidate.product
+        profile = request.user_profile
+        profile_tags = {
+            *[tag.casefold() for tag in profile.recent_interests],
+            *[category.casefold() for category in profile.preferred_categories],
+        }
+        product_tags = {
+            *[tag.casefold() for tag in product.tags],
+            product.category.casefold(),
+        }
+        matched = sorted(profile_tags & product_tags)
+        price = product.price
+        min_price = profile.price_range.min_price
+        max_price = profile.price_range.max_price
+        if min_price is not None and max_price is not None:
+            if min_price <= price <= max_price:
+                price_reason = (
+                    f"价格 {price} 位于用户画像区间 {min_price}-{max_price} 内"
+                )
+            elif price < min_price:
+                price_reason = f"价格 {price} 低于用户画像下限 {min_price}"
+            else:
+                price_reason = f"价格 {price} 高于用户画像上限 {max_price}"
+        elif min_price is not None:
+            price_reason = f"价格 {price} 不低于用户画像下限 {min_price}"
+        elif max_price is not None:
+            price_reason = f"价格 {price} 不高于用户画像上限 {max_price}"
+        else:
+            price_reason = f"用户画像未提供价格区间，商品价格为 {price}"
+        if product.stock <= 3:
+            inventory_reason = f"库存仅 {product.stock}，属于低库存"
+        else:
+            inventory_reason = f"库存 {product.stock}，当前可售"
+        return ProductExplanation(
+            product_id=product.product_id,
+            reasons=[reason.message for reason in candidate.reasons],
+            matched_profile_tags=sorted(
+                {
+                    tag
+                    for tag in [
+                        *profile.recent_interests,
+                        *profile.preferred_categories,
+                    ]
+                    if tag.casefold() in matched
+                }
+            ),
+            matched_product_tags=[
+                tag for tag in product.tags if tag.casefold() in matched
+            ],
+            price_reason=price_reason,
+            inventory_reason=inventory_reason,
+            retrieval_source=request.retrieval_sources.get(product.product_id),
+            rule_version="rec-rules-v1",
         )
 
     @staticmethod

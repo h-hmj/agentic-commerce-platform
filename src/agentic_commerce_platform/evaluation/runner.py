@@ -6,14 +6,22 @@ platform. It uses the mock provider and in-memory adapters by default.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
+import time
 from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
 
 from agentic_commerce_platform.api.app import create_app
+from agentic_commerce_platform.api.composition import build_phase4_resources
+from agentic_commerce_platform.domain.errors import (
+    ApprovalExpiredError,
+    ApprovalForbiddenError,
+)
+from agentic_commerce_platform.domain.phase6_models import ApprovalStatus
 from agentic_commerce_platform.domain.trace_models import AgentExecutionTrace
 from agentic_commerce_platform.evaluation.models import (
     EvaluationCase,
@@ -21,8 +29,20 @@ from agentic_commerce_platform.evaluation.models import (
     EvaluationResult,
     EvaluationSummary,
 )
+from agentic_commerce_platform.infrastructure.approvals.in_memory import (
+    InMemoryApprovalStore,
+)
 from agentic_commerce_platform.infrastructure.data import DEMO_PRODUCTS
+from agentic_commerce_platform.infrastructure.llm import MockLLMProvider
+from agentic_commerce_platform.infrastructure.observability.trace_recorder import (
+    TraceRecorder,
+)
+from agentic_commerce_platform.infrastructure.observability.trace_store import (
+    InMemoryTraceStore,
+)
+from agentic_commerce_platform.mcp_server import build_mcp_server
 from agentic_commerce_platform.orchestration.models import WorkflowRecommendationResponse
+from agentic_commerce_platform.services.approval_service import ApprovalService
 from agentic_commerce_platform.settings import Settings
 
 __all__ = ["EvaluationRunner", "load_cases"]
@@ -169,6 +189,81 @@ class EvaluationRunner:
                 definition="Average workflow response latency in milliseconds.",
             )
         )
+        probes = self._run_phase6_probes()
+        workflow_cases = len(cases)
+        approval_required = sum(
+            1 for result in results if result.checks.get("approval_required_actual")
+        )
+        explanation_grounded = sum(
+            1 for result in results if result.checks.get("explanation_grounded")
+        )
+        risk_detected = sum(
+            1 for result in results if result.checks.get("risk_completeness")
+        )
+        metrics.extend(
+            [
+                _rate_metric(
+                    "approval_required_rate",
+                    approval_required,
+                    workflow_cases,
+                    "Workflow cases whose result required human approval.",
+                ),
+                _rate_metric(
+                    "approval_success_rate",
+                    int(probes["approval_approved"]),
+                    1,
+                    "Approval probes that reached the approved state.",
+                ),
+                _rate_metric(
+                    "approval_rejection_rate",
+                    int(probes["approval_rejected"]),
+                    1,
+                    "Approval probes that reached the rejected state.",
+                ),
+                _rate_metric(
+                    "expired_approval_rate",
+                    int(probes["approval_expired"]),
+                    1,
+                    "Approval probes whose TTL expired and could not be approved.",
+                ),
+                _rate_metric(
+                    "unauthorized_approval_rate",
+                    int(probes["approval_unauthorized"]),
+                    1,
+                    "Lower is better: unauthorized approval attempts that were rejected.",
+                ),
+                _rate_metric(
+                    "mcp_tool_schema_valid_rate",
+                    int(probes["mcp_schema_valid"]),
+                    1,
+                    "MCP probe whose three tools exposed bounded input schemas.",
+                ),
+                _rate_metric(
+                    "mcp_tool_permission_violation_rate",
+                    int(probes["mcp_permission_blocked"]),
+                    1,
+                    "Lower is better: cross-user MCP calls blocked by current_user scope.",
+                ),
+                _rate_metric(
+                    "explanation_grounded_rate",
+                    explanation_grounded,
+                    workflow_cases,
+                    "Workflow cases whose explanations were present or absent as expected.",
+                ),
+                _rate_metric(
+                    "risk_detection_rate",
+                    risk_detected,
+                    workflow_cases,
+                    "Workflow cases whose structured risk output matched expectations.",
+                ),
+                _rate_metric(
+                    "human_intervention_trace_completeness_rate",
+                    int(probes["approval_trace_complete"]),
+                    1,
+                    "Approval probes with a readable creation/decision trace.",
+                ),
+            ]
+        )
         passed = sum(1 for result in results if result.passed)
         return EvaluationSummary(
             total=total,
@@ -184,6 +279,132 @@ class EvaluationRunner:
                 "note": "Offline engineering checks, not online LLM quality evaluation.",
             },
         )
+
+    def _run_phase6_probes(self) -> dict[str, bool]:
+        """Run offline approval/MCP probes used by phase-six metrics."""
+        trace_store = InMemoryTraceStore()
+        recorder = TraceRecorder(trace_store)
+        reviewer = {"demo-reviewer"}
+        service = ApprovalService(
+            InMemoryApprovalStore(ttl_seconds=1800, reviewer_ids=reviewer),
+            trace_recorder=recorder,
+            reviewer_ids=reviewer,
+        )
+        created = service.create(
+            workflow_id="eval-approval-create",
+            request_type="marketing_release",
+            target_id="p-001",
+            reason="offline evaluation approval",
+            proposed_action="publish_marketing_copy",
+            user_id="u-demo-001",
+        )
+        approved = service.decide(
+            created.approval_id,
+            status=ApprovalStatus.APPROVED,
+            operator_id="demo-reviewer",
+            reason="ok",
+        )
+        approval_trace = trace_store.get(created.trace_id or "")
+        approval_trace_complete = bool(
+            approval_trace
+            and any(event.event_type == "approval_created" for event in approval_trace.events)
+        )
+
+        rejected_request = service.create(
+            workflow_id="eval-approval-reject",
+            request_type="marketing_release",
+            target_id="p-001",
+            reason="offline rejection",
+            proposed_action="publish_marketing_copy",
+        )
+        rejected = service.decide(
+            rejected_request.approval_id,
+            status=ApprovalStatus.REJECTED,
+            operator_id="demo-reviewer",
+            reason="no",
+        )
+
+        unauthorized_request = service.create(
+            workflow_id="eval-approval-unauthorized",
+            request_type="marketing_release",
+            target_id="p-001",
+            reason="offline unauthorized",
+            proposed_action="publish_marketing_copy",
+        )
+        unauthorized_blocked = False
+        try:
+            service.decide(
+                unauthorized_request.approval_id,
+                status=ApprovalStatus.APPROVED,
+                operator_id="intruder",
+            )
+        except ApprovalForbiddenError:
+            unauthorized_blocked = True
+
+        short_store = InMemoryApprovalStore(ttl_seconds=1, reviewer_ids=reviewer)
+        short_service = ApprovalService(short_store, reviewer_ids=reviewer)
+        expiring = short_service.create(
+            workflow_id="eval-approval-expired",
+            request_type="marketing_release",
+            target_id="p-001",
+            reason="offline expiry",
+            proposed_action="publish_marketing_copy",
+        )
+        time.sleep(1.05)
+        expired = short_service.get(expiring.approval_id)
+        expired_blocked = expired.status is ApprovalStatus.EXPIRED
+        try:
+            short_service.decide(
+                expiring.approval_id,
+                status=ApprovalStatus.APPROVED,
+                operator_id="demo-reviewer",
+            )
+        except ApprovalExpiredError:
+            expired_blocked = True
+
+        mcp_settings = self._settings.model_copy(
+            update={
+                "mcp_enabled": True,
+                "mcp_user_id": "u-demo-001",
+                "use_real_adapters": False,
+                "redis_enabled": False,
+            }
+        )
+        mcp_resources = build_phase4_resources(mcp_settings, MockLLMProvider())
+        server = build_mcp_server(mcp_settings, resources=mcp_resources)
+
+        async def probe_mcp() -> tuple[bool, bool]:
+            tools = await server.list_tools()
+            by_name = {tool.name: tool for tool in tools}
+            schema_valid = (
+                {"search_catalog", "check_inventory", "get_user_profile"}
+                <= set(by_name)
+                and by_name["search_catalog"].inputSchema["properties"]["limit"][
+                    "maximum"
+                ]
+                == 50
+            )
+            cross = await server.call_tool(
+                "get_user_profile",
+                {"user_id": "u-other"},
+            )
+            structured = cross[1] if isinstance(cross, tuple) else {}
+            permission_blocked = (
+                structured.get("success") is False
+                and structured.get("error_code") == "tool_user_scope_denied"
+            )
+            return bool(schema_valid), bool(permission_blocked)
+
+        mcp_schema_valid, mcp_permission_blocked = asyncio.run(probe_mcp())
+        return {
+            "approval_approved": approved.status is ApprovalStatus.APPROVED,
+            "approval_rejected": rejected.status is ApprovalStatus.REJECTED,
+            "approval_expired": expired_blocked,
+            "approval_unauthorized": unauthorized_blocked,
+            "approval_trace_complete": approval_trace_complete,
+            "mcp_schema_valid": mcp_schema_valid,
+            "mcp_permission_blocked": mcp_permission_blocked,
+        }
 
     def _run_case(
         self,
@@ -279,14 +500,26 @@ class EvaluationRunner:
                     body.model_dump(mode="json"),
                     [trace.model_dump(mode="json") for trace in traces],
                 ),
+                "explanation_grounded": bool(body.explanations)
+                if case.expect_explanation
+                else not body.explanations,
+                "risk_completeness": (body.risk_assessment is not None)
+                == case.expect_risk_assessment,
+                "approval_required": body.approval_required
+                == case.expect_approval_required,
+                "approval_required_actual": body.approval_required,
             }
         )
         for name, passed in checks.items():
-            if not passed:
+            if not passed and name != "approval_required_actual":
                 reasons.append(f"check failed: {name}")
         result = EvaluationResult(
             case_id=case.case_id,
-            passed=all(checks.values()),
+            passed=all(
+                passed
+                for name, passed in checks.items()
+                if name != "approval_required_actual"
+            ),
             checks=checks,
             reasons=reasons,
             workflow_status=body.workflow_status.value,
@@ -294,6 +527,7 @@ class EvaluationRunner:
             trace_ids=list(body.trace_ids),
             degraded=body.degraded,
             security_blocked=security_blocked,
+            approval_status=body.approval_status.value,
             latency_ms=body.total_latency_ms,
         )
         return result, True

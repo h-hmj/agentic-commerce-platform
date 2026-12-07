@@ -29,6 +29,9 @@ class EvaluationCase(PlatformModel):
     expect_degraded: bool = False
     expect_empty: bool = False
     expect_security_blocked: bool = False
+    expect_explanation: bool = False
+    expect_risk_assessment: bool = False
+    expect_approval_required: bool = False
     allowed_product_ids: list[str] | None = Field(default=None, max_length=100)
 
     @field_validator("case_id")
@@ -52,6 +55,7 @@ class EvaluationResult(PlatformModel):
     trace_ids: list[str] = Field(default_factory=list, max_length=20)
     degraded: bool = False
     security_blocked: bool = False
+    approval_status: str | None = None
     latency_ms: float = Field(default=0.0, ge=0.0)
     error: str | None = Field(default=None, max_length=1000)
 

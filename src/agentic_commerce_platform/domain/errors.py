@@ -12,6 +12,11 @@ from typing import Any
 
 __all__ = [
     "AgentExecutionError",
+    "ApprovalConflictError",
+    "ApprovalError",
+    "ApprovalExpiredError",
+    "ApprovalForbiddenError",
+    "ApprovalNotFoundError",
     "ConfigurationError",
     "EcommercePlatformError",
     "ExternalServiceError",
@@ -81,6 +86,46 @@ class AgentExecutionError(EcommercePlatformError):
             merged_details.setdefault("agent_name", agent_name)
         self.agent_name = agent_name
         super().__init__(message, code=code, details=merged_details)
+
+
+class ApprovalError(EcommercePlatformError):
+    """Base error for the in-memory approval state machine."""
+
+    default_code = "approval_error"
+    default_message = "Approval operation failed."
+    http_status = 409
+
+
+class ApprovalNotFoundError(ApprovalError):
+    """Approval ID does not exist."""
+
+    default_code = "approval_not_found"
+    default_message = "Approval request was not found."
+    http_status = 404
+
+
+class ApprovalConflictError(ApprovalError):
+    """Approval is repeated or otherwise not in a valid state."""
+
+    default_code = "approval_conflict"
+    default_message = "Approval is not in a state that allows this operation."
+    http_status = 409
+
+
+class ApprovalExpiredError(ApprovalError):
+    """Approval TTL elapsed."""
+
+    default_code = "approval_expired"
+    default_message = "Approval request has expired."
+    http_status = 409
+
+
+class ApprovalForbiddenError(ApprovalError):
+    """Operator is not allowed to decide the approval."""
+
+    default_code = "approval_forbidden"
+    default_message = "Operator is not authorized to decide this approval."
+    http_status = 403
 
 
 class SecurityViolation(EcommercePlatformError):

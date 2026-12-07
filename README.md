@@ -8,6 +8,7 @@
 - **阶段四：真实数据检索、RAG、用户画像持久化与记忆**
 - **阶段 4.5：真实 LLM、Tool Calling 与 Agent 执行轨迹**
 - **阶段五：Agent 安全、可靠性、自动评估与工程化**
+- **阶段六：MCP 服务化、人机协同与可解释推荐**
 
 阶段三通过 **真实编译的 LangGraph StateGraph** 将五个专业 Agent 串成可执行流程，
 并由 `SupervisorOrchestrator` 负责依赖注入、执行、错误降级和响应聚合。阶段四在
@@ -15,7 +16,8 @@
 本地 Embedding、向量检索和画像持久化。阶段 4.5 增加可配置的 OpenAI 兼容 Provider、
 结构化工具注册/执行、CatalogAgent 工具调用和内存执行轨迹。阶段五增加基础
 Prompt Injection 检测、工具 capability/用户范围、超时重试、失败预算、降级标记、
-Trace 增强、离线评估和 Dockerfile。
+Trace 增强、离线评估和 Dockerfile。阶段六增加官方 MCP SDK 实现的只读 MCP Server、
+真实 LangGraph 审批中断/恢复、内存 HITL 状态机、规则可解释推荐和结构化风险输出。
 
 > **重要边界**
 >
@@ -29,18 +31,22 @@ Trace 增强、离线评估和 Dockerfile。
 >   session 往返）。默认测试不依赖 Redis；真实集成测试通过
 >   `RUN_REDIS_INTEGRATION=1` 显式开启。Redis 不可用时显式降级，不伪造写入成功。
 > - 本地 RAG 使用确定性哈希 Embedding 和进程内/SQLite 向量索引，不是生产语义检索。
-> - Tool Calling 是项目内的 OpenAI-compatible 协议实现，不是 MCP，也不是完整安全平台。
+> - 内部 Tool Calling 与 MCP 是两层：MCP 是独立协议入口，内部 ToolExecutor 仍是唯一业务执行层。
+> - MCP Server 是开发演示服务，不是生产 MCP 集群；默认关闭，需显式 `MCP_ENABLED=true`。
+> - HITL 使用进程内存 ApprovalStore，重启丢失；不是持久化审批或 RBAC 平台。
+> - 推荐解释是规则解释，不是 LLM 自由推理；风险提示不是专业风控模型。
 > - 阶段五的 Prompt 风险检测只是可测试的基础防护，不是完整 Prompt Injection 防御。
 > - 失败预算不是分布式熔断器；执行轨迹只存在进程内存，不是审计/可观测性平台。
 > - 离线评估是工程正确性评估，不是真实 LLM 质量评估或在线评估平台。
 > - Dockerfile 已提供；本机 Docker daemon 未运行，未完成实际镜像构建验证。
-> - 没有真实支付/订单/WMS、Human-in-the-loop、完整 Agent 评估平台或分布式部署。
+> - 没有真实支付/订单/WMS、生产级 RBAC、A2A 或分布式部署。
 > - MarketingAgent 只做基础敏感词检查，不声称完成完整广告法审查。
 >
 > 详细设计、数据优先级和未验证项见
 > [阶段四架构](docs/phase-4-architecture.md)、
-> [阶段 4.5 架构](docs/phase-4.5-architecture.md) 与
-> [阶段五架构](docs/phase-5-architecture.md)。
+> [阶段 4.5 架构](docs/phase-4.5-architecture.md)、
+> [阶段五架构](docs/phase-5-architecture.md) 与
+> [阶段六架构](docs/phase-6-architecture.md)。
 
 ## 阶段目标
 
@@ -102,8 +108,18 @@ Trace 增强、离线评估和 Dockerfile。
   - Trace 增加 retry、security、degradation、error_code 事件。
   - 离线自动评估 `python -m agentic_commerce_platform.evaluation.run`。
   - 健康检查扩展和最小 Dockerfile。
+- 阶段六：
+  - 官方 `mcp>=1.16,<2.0` Python SDK 实现的 `search_catalog`、`check_inventory`、
+    `get_user_profile` 只读 MCP 工具。
+  - MCP stdio 默认 Transport；可选 streamable HTTP。
+  - MCP 复用 ToolRegistry/ToolExecutor、capability、current_user scope、安全检查、
+    Trace 和 Repository，不复制业务数据。
+  - 真实 LangGraph `interrupt()` + `InMemorySaver` 的人工审批暂停/恢复。
+  - 内存 ApprovalStore、审批状态机、审批 API 和 `/workflows/{id}/resume`。
+  - 规则可解释推荐 `ProductExplanation` 和结构化 `RiskAssessment`。
+  - 阶段六 Trace 事件、评估指标、配置、Docker/MCP/HITL 文档。
 - 阶段一 skeleton API 继续兼容。
-- 全部测试通过；具体数量见 [阶段五验收](docs/phase-5-acceptance.md)。
+- 全部测试通过；具体数量见 [阶段六验收](docs/phase-6-acceptance.md)。
 
 ## 阶段四快速开始
 
@@ -184,8 +200,8 @@ Invoke-RestMethod http://127.0.0.1:8012/health
 Dockerfile 启动方式：
 
 ```powershell
-docker build -t agentic-commerce-platform:phase5 .
-docker run --rm -p 8000:8000 agentic-commerce-platform:phase5
+docker build -t agentic-commerce-platform:phase6 .
+docker run --rm -p 8000:8000 agentic-commerce-platform:phase6
 ```
 
 默认镜像使用 `LLM_PROVIDER=mock`，不包含真实 API Key。不要把 `.env` 或密钥 COPY
@@ -209,6 +225,48 @@ docker run --rm -p 8000:8000 agentic-commerce-platform:phase5
 `hallucinated_product_rate`、`fallback_correctness_rate`、
 `trace_completeness_rate`、`sensitive_data_leak_rate` 和
 `average_latency_ms`。这是离线工程评估，不是在线 LLM 质量评估。
+
+## 阶段六 MCP 与 HITL 快速开始
+
+```powershell
+# MCP 默认关闭，先显式启用（本地 .env 或进程环境）
+$env:MCP_ENABLED = "true"
+$env:MCP_TRANSPORT = "stdio"
+$env:MCP_USER_ID = "u-demo-001"
+
+# 启动真实 MCP stdio Server（会等待 MCP Client 的 JSON-RPC）
+.\.venv\Scripts\python.exe -m agentic_commerce_platform.mcp_server
+```
+
+MCP Client 配置示例、工具 Schema、HTTP Transport 和错误说明见
+[MCP 使用文档](docs/mcp.md)。
+
+HITL 审批 API：
+
+```text
+POST /api/v1/approvals
+GET  /api/v1/approvals/{approval_id}
+POST /api/v1/approvals/{approval_id}/approve
+POST /api/v1/approvals/{approval_id}/reject
+GET  /api/v1/workflows/{workflow_id}
+POST /api/v1/workflows/{workflow_id}/resume
+```
+
+高风险营销文案会进入 `pending_approval`；审批后必须显式调用 resume。当前 ApprovalStore
+是进程内存，重启丢失；它不是 RBAC 平台。详见
+[HITL 审批流程](docs/hitl.md)。
+
+Docker 镜像也包含 MCP Server（不自动启动）：
+
+```powershell
+docker build -t agentic-commerce-platform:phase6 .
+# API
+docker run --rm -p 8000:8000 agentic-commerce-platform:phase6
+# MCP streamable HTTP（单独容器，默认仅本机绑定）
+docker run --rm -p 8020:8020 -e MCP_ENABLED=true -e MCP_TRANSPORT=streamable-http `
+  -e MCP_HOST=0.0.0.0 agentic-commerce-platform:phase6 `
+  python -m agentic_commerce_platform.mcp_server
+```
 
 ## 阶段三架构
 
@@ -399,6 +457,17 @@ ModuleNotFoundError: No module named 'agentic_commerce_platform'
 
 文档：<http://127.0.0.1:8000/docs>
 
+阶段六审批/恢复接口：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/v1/approvals` | 创建 pending 审批，用于演示/集成 |
+| GET | `/api/v1/approvals/{id}` | 查询审批；不存在 404 |
+| POST | `/api/v1/approvals/{id}/approve` | 批准；重复 409，未授权 403 |
+| POST | `/api/v1/approvals/{id}/reject` | 拒绝；不可再批准 |
+| GET | `/api/v1/workflows/{id}` | 读取本进程最近工作流响应 |
+| POST | `/api/v1/workflows/{id}/resume` | 恢复真实 LangGraph checkpoint |
+
 ### 阶段三工作流接口
 
 ```bash
@@ -490,6 +559,11 @@ curl -X POST http://127.0.0.1:8000/api/v1/workflow/recommend \
 | `infrastructure/security/checker.py` | 基础 Prompt 风险检测 |
 | `tools/security.py` | capability、data_scope、失败预算 |
 | `evaluation/` | 离线评估数据集、Runner 和 CLI |
+| `mcp_server.py` | 官方 MCP SDK 的只读 stdio/HTTP Server |
+| `infrastructure/approvals/` | 内存 ApprovalStore |
+| `services/approval_service.py` | 审批状态和 Trace |
+| `services/risk_service.py` | 规则风险输出 |
+| `orchestration/graph.py` | 原图 + 可选 HITL interrupt 图 |
 | `Dockerfile` / `.dockerignore` | 最小容器启动定义；未实际构建 |
 
 默认离线模式返回 `data_source=in_memory_demo`；`USE_REAL_ADAPTERS=true` 时返回
@@ -498,8 +572,9 @@ curl -X POST http://127.0.0.1:8000/api/v1/workflow/recommend \
 
 ## 当前未实现
 
-- MCP、A2A、完整 Prompt 管理、完整 Prompt Injection/内容安全防御。
-- 生产级鉴权、RBAC、多租户、限流和审计。
+- A2A、生产级 MCP 集群、OAuth/TLS/多租户 MCP。
+- 持久化审批、审批通知/升级、生产级 RBAC、鉴权和限流。
+- 完整 Prompt 管理、完整 Prompt Injection/内容安全防御、专业风控模型。
 - Redis 集群/故障注入、PostgreSQL/MySQL 服务的集成测试与集群部署。
 - 生产级向量数据库、语义 Embedding 模型和检索质量评估。
 - 在线评估平台、真实 LLM 质量评估、SLA。
@@ -684,6 +759,16 @@ Copy-Item .env.example .env
 | `TRACE_MAX_ITEMS` | `500` | 内存 Trace 上限 |
 | `EVALUATION_ENABLED` | `true` | 离线评估能力开关 |
 | `EVALUATION_DATASET_PATH` | `tests/fixtures/evaluation_cases.json` | 默认评估数据 |
+| `MCP_ENABLED` | `false` | 是否启用独立 MCP Server；默认关闭 |
+| `MCP_TRANSPORT` | `stdio` | `stdio` 或 `streamable-http` |
+| `MCP_HOST` / `MCP_PORT` | `127.0.0.1` / `8020` | MCP HTTP 地址 |
+| `MCP_USER_ID` | `u-demo-001` | MCP 当前演示用户范围 |
+| `HITL_ENABLED` | `true` | 是否启用审批门 |
+| `APPROVAL_TTL_SECONDS` | `1800` | 审批有效期 |
+| `APPROVAL_STORE_TYPE` | `in_memory` | 当前仅内存 Store |
+| `APPROVAL_REVIEWER_ID` | `demo-reviewer` | 演示审批人身份 |
+| `EXPLANATION_ENABLED` | `true` | 规则解释开关 |
+| `RISK_ASSESSMENT_ENABLED` | `true` | 风险输出开关 |
 
 ## 测试
 
@@ -731,11 +816,18 @@ tests/regression/test_phase1_phase2_compatibility.py
   - `tests/unit/test_llm_providers.py`（重试/401/5xx 扩展）
   - `tests/unit/test_supervisor.py`（Workflow 超时）
   - `tests/fixtures/evaluation_cases.json`
+- 阶段六：
+  - `tests/integration/test_phase6_mcp.py`
+  - `tests/integration/test_phase6_hitl.py`
+  - `tests/integration/test_phase6_approval_api.py`
+  - `tests/integration/test_phase6_explanations.py`
+  - `tests/unit/test_phase6_approval_store.py`
+  - 阶段五评估测试扩展阶段六指标
 
 当前实际结果：
 
 ```text
-292 passed, 1 skipped, 1 warning
+318 passed, 1 skipped, 1 warning
 ```
 
 唯一 warning 是第三方 FastAPI/Starlette TestClient 对 httpx 的弃用提示，不是项目
@@ -746,7 +838,7 @@ tests/regression/test_phase1_phase2_compatibility.py
 ```powershell
 $env:RUN_REDIS_INTEGRATION = "1"
 .\.venv\Scripts\python.exe -m pytest -q
-# 293 passed, 1 warning
+# 319 passed, 1 warning
 ```
 
 真实 LLM 测试不需要 API Key：新增测试使用 `httpx.MockTransport` 验证 HTTP 协议、
@@ -780,9 +872,9 @@ Redis/PostgreSQL/外部向量库，不访问真实 LLM。
 
 ## 后续阶段规划
 
-1. **阶段六：HITL 与运营能力**：人工审批、可中断工作流、真实营销合规。
-2. **阶段七：生产可观测性**：OpenTelemetry、Prometheus、持久化 Trace 和告警。
-3. **阶段八：生产部署**：鉴权、RBAC、限流、异步数据库、Redis/向量集群和分布式调度。
+1. **阶段七：生产可观测性**：OpenTelemetry、Prometheus、持久化 Trace 和告警。
+2. **阶段八：生产部署**：鉴权、RBAC、限流、异步数据库、Redis/向量集群和分布式调度。
+3. **后续扩展**：A2A、多租户审批、真实营销发布、HITL 通知和工作流持久化。
 
 ## 设计文档
 
@@ -796,4 +888,9 @@ Redis/PostgreSQL/外部向量库，不访问真实 LLM。
 - [阶段 4.5 验收记录](docs/phase-4.5-acceptance.md)
 - [阶段五架构说明](docs/phase-5-architecture.md)
 - [阶段五验收记录](docs/phase-5-acceptance.md)
+- [阶段六架构说明](docs/phase-6-architecture.md)
+- [阶段六验收记录](docs/phase-6-acceptance.md)
+- [MCP 使用文档](docs/mcp.md)
+- [HITL 审批流程](docs/hitl.md)
+- [API 文档](docs/api.md)
 - [开发环境安装与离线依赖](docs/development-setup.md)

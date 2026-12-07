@@ -33,7 +33,9 @@ class CatalogSearchTool(BaseTool):
         ),
         input_model=SearchCatalogInput,
         output_model=SearchCatalogOutput,
-        allowed_agents=frozenset({"catalog_agent", "recommendation_agent"}),
+        allowed_agents=frozenset(
+            {"catalog_agent", "recommendation_agent", "mcp_client"}
+        ),
         required_capabilities=frozenset({"catalog:read"}),
         read_only=True,
         data_scope="public",

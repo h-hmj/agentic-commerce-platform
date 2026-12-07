@@ -37,6 +37,8 @@ class RecommendationStatus(StrEnum):
     SKELETON = "skeleton"
     SUCCESS = "success"
     PARTIAL_SUCCESS = "partial_success"
+    PENDING_APPROVAL = "pending_approval"
+    REJECTED = "rejected"
     FAILED = "failed"
 
 
@@ -46,6 +48,8 @@ class WorkflowStatus(StrEnum):
     RUNNING = "running"
     SUCCESS = "success"
     PARTIAL_SUCCESS = "partial_success"
+    PENDING_APPROVAL = "pending_approval"
+    REJECTED = "rejected"
     FAILED = "failed"
 
 

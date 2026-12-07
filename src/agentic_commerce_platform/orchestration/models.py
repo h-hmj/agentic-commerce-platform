@@ -10,6 +10,11 @@ from agentic_commerce_platform.domain.enums import (
     RecommendationStatus,
     WorkflowStatus,
 )
+from agentic_commerce_platform.domain.phase6_models import (
+    ApprovalStatus,
+    ProductExplanation,
+    RiskAssessment,
+)
 from agentic_commerce_platform.domain.models import (
     AgentResult,
     PlatformModel,
@@ -31,9 +36,14 @@ class WorkflowRecommendationResponse(PlatformModel):
     status: RecommendationStatus
     workflow_status: WorkflowStatus
     products: list[Product] = Field(default_factory=list)
+    explanations: dict[str, ProductExplanation] = Field(default_factory=dict)
     marketing_copies: list[MarketingCopy] = Field(default_factory=list)
     unavailable_products: list[Product] = Field(default_factory=list)
     inventory_alerts: list[LowStockAlert] = Field(default_factory=list)
+    risk_assessment: RiskAssessment | None = None
+    approval_required: bool = False
+    approval_id: str | None = Field(default=None, max_length=128)
+    approval_status: ApprovalStatus = ApprovalStatus.NOT_REQUIRED
     agent_results: dict[str, AgentResult] = Field(default_factory=dict)
     errors: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
@@ -74,5 +84,8 @@ class WorkflowRecommendationResponse(PlatformModel):
         } - set(product_ids)
         if unknown_copy_ids:
             raise ValueError("marketing copies must reference final products only")
-
+        if self.explanations and set(self.explanations) != set(product_ids):
+            raise ValueError("explanations must reference exactly final products")
+        if self.approval_required and self.approval_id is None:
+            raise ValueError("approval_required requires an approval_id")
         return self

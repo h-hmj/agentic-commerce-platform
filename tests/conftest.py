@@ -39,6 +39,17 @@ SETTINGS_ENVIRONMENT_KEYS = (
     "TRACE_MAX_ITEMS",
     "EVALUATION_ENABLED",
     "EVALUATION_DATASET_PATH",
+    "MCP_ENABLED",
+    "MCP_TRANSPORT",
+    "MCP_HOST",
+    "MCP_PORT",
+    "MCP_USER_ID",
+    "HITL_ENABLED",
+    "APPROVAL_TTL_SECONDS",
+    "APPROVAL_STORE_TYPE",
+    "APPROVAL_REVIEWER_ID",
+    "EXPLANATION_ENABLED",
+    "RISK_ASSESSMENT_ENABLED",
 )
 
 
@@ -66,6 +77,9 @@ def test_settings() -> Settings:
         llm_api_key="",
         llm_base_url=None,
         llm_model="mock-llm-v1",
+        # Keep phase-one..five regression suites on the original graph. Phase-six
+        # HITL tests opt in explicitly and exercise the real interrupt path.
+        hitl_enabled=False,
     )
 
 

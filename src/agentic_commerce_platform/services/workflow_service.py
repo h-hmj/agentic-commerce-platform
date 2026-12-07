@@ -35,3 +35,11 @@ class WorkflowService:
     ) -> WorkflowRecommendationResponse:
         """Execute the workflow and return its aggregated response."""
         return await self._supervisor.run(request, request_id=request_id)
+
+    async def resume(self, workflow_id: str) -> WorkflowRecommendationResponse:
+        """Resume a paused workflow after a human decision."""
+        return await self._supervisor.resume_workflow(workflow_id)
+
+    def get(self, workflow_id: str) -> WorkflowRecommendationResponse | None:
+        """Return the latest in-process response for a workflow."""
+        return self._supervisor.get_response(workflow_id)

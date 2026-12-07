@@ -27,6 +27,11 @@ from agentic_commerce_platform.domain.models import (
     RecommendationContext,
     RecommendationRequest,
 )
+from agentic_commerce_platform.domain.phase6_models import (
+    ApprovalStatus,
+    ProductExplanation,
+    RiskAssessment,
+)
 
 __all__ = [
     "RecommendationState",
@@ -87,6 +92,16 @@ class RecommendationWorkflowState(TypedDict, total=False):
     inventory_alerts: list[LowStockAlert]
     marketing_input: MarketingInput | None
     marketing_copies: list[MarketingCopy]
+    explanations: dict[str, ProductExplanation]
+
+    # Phase-six HITL and risk state.
+    risk_assessment: RiskAssessment | None
+    approval_required: bool
+    approval_id: str | None
+    approval_status: ApprovalStatus
+    approval_decision_reason: str | None
+    approval_operator_id: str | None
+    workflow_trace_id: str | None
 
     # Phase-four provenance and retrieval context.
     retrieval_sources: dict[str, str]

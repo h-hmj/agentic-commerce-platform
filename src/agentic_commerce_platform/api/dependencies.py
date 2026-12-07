@@ -8,6 +8,7 @@ from agentic_commerce_platform.domain.errors import ConfigurationError
 from agentic_commerce_platform.infrastructure.observability.trace_store import (
     InMemoryTraceStore,
 )
+from agentic_commerce_platform.services.approval_service import ApprovalService
 from agentic_commerce_platform.services.catalog_service import CatalogService
 from agentic_commerce_platform.services.memory_service import MemoryService
 from agentic_commerce_platform.services.profile_service import ProfileService
@@ -18,6 +19,7 @@ from agentic_commerce_platform.settings import Settings
 
 __all__ = [
     "get_app_settings",
+    "get_approval_service",
     "get_catalog_service",
     "get_memory_service",
     "get_profile_service",
@@ -49,6 +51,14 @@ def get_workflow_service(request: Request) -> WorkflowService:
     service = getattr(request.app.state, "workflow_service", None)
     if not isinstance(service, WorkflowService):
         raise ConfigurationError("WorkflowService is not configured.")
+    return service
+
+
+def get_approval_service(request: Request) -> ApprovalService:
+    """Return the in-memory human approval service."""
+    service = getattr(request.app.state, "approval_service", None)
+    if not isinstance(service, ApprovalService):
+        raise ConfigurationError("ApprovalService is not configured.")
     return service
 
 

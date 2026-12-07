@@ -24,7 +24,7 @@ class UserProfileQueryTool(BaseTool):
         ),
         input_model=GetUserProfileInput,
         output_model=GetUserProfileOutput,
-        allowed_agents=frozenset({"recommendation_agent"}),
+        allowed_agents=frozenset({"recommendation_agent", "mcp_client"}),
         required_capabilities=frozenset({"profile:read"}),
         read_only=True,
         data_scope="current_user",

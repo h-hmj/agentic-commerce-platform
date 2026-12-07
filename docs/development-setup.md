@@ -83,7 +83,8 @@ python -m pip download --dest wheelhouse `
   "fastapi>=0.115,<1.0" "uvicorn>=0.30,<1.0" `
   "pydantic>=2.8,<3.0" "pydantic-settings>=2.4,<3.0" `
   "langgraph>=1.2,<2.0" "sqlalchemy>=2.0,<3.0" `
-  "alembic>=1.13,<2.0" "redis>=5,<7" "httpx>=0.27,<1.0"
+  "alembic>=1.13,<2.0" "redis>=5,<7" "httpx>=0.27,<1.0" `
+  "mcp>=1.16,<2.0"
 ```
 
 也可以使用 pip 的 `download` 对项目解析元数据后下载（具体 pip 版本支持略有差异）：

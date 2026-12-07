@@ -4,7 +4,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     APP_ENV=production \
-    LLM_PROVIDER=mock
+    LLM_PROVIDER=mock \
+    MCP_ENABLED=false \
+    HITL_ENABLED=true \
+    APPROVAL_STORE_TYPE=in_memory
 
 WORKDIR /app
 
@@ -15,7 +18,7 @@ RUN pip install --no-cache-dir .
 
 COPY .env.example ./
 
-EXPOSE 8000
+EXPOSE 8000 8020
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read()"

@@ -49,6 +49,17 @@ def test_development_defaults_require_no_external_configuration(
     assert settings.trace_max_items == 500
     assert settings.evaluation_enabled is True
     assert settings.evaluation_dataset_path == "tests/fixtures/evaluation_cases.json"
+    assert settings.mcp_enabled is False
+    assert settings.mcp_transport == "stdio"
+    assert settings.mcp_host == "127.0.0.1"
+    assert settings.mcp_port == 8020
+    assert settings.mcp_user_id == "u-demo-001"
+    assert settings.hitl_enabled is True
+    assert settings.approval_ttl_seconds == 1800
+    assert settings.approval_store_type == "in_memory"
+    assert settings.approval_reviewer_id == "demo-reviewer"
+    assert settings.explanation_enabled is True
+    assert settings.risk_assessment_enabled is True
     assert settings.database_url == "sqlite:///./data/agentic_commerce.db"
     assert settings.use_real_adapters is False
     assert settings.seed_demo_data is True
@@ -161,6 +172,10 @@ def test_dotenv_file_is_supported(
         ({"llm_max_retries": 9}, "llm_max_retries"),
         ({"llm_backoff_seconds": 3, "llm_max_backoff_seconds": 1}, "llm_max_backoff_seconds"),
         ({"trace_max_items": 1}, "trace_max_items"),
+        ({"mcp_port": 0}, "mcp_port"),
+        ({"mcp_transport": "websocket"}, "mcp_transport"),
+        ({"approval_ttl_seconds": 1}, "approval_ttl_seconds"),
+        ({"approval_store_type": "redis"}, "approval_store_type"),
     ],
 )
 def test_invalid_settings_are_rejected(

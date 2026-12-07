@@ -16,6 +16,7 @@ from agentic_commerce_platform.api.composition import (
 from agentic_commerce_platform.api.exception_handlers import register_exception_handlers
 from agentic_commerce_platform.api.middleware import install_request_middleware
 from agentic_commerce_platform.api.routes import (
+    approvals,
     catalog,
     health,
     recommendation,
@@ -88,6 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.memory_service = resources.memory_service
     application.state.retrieval_service = resources.retrieval_service
     application.state.trace_store = resources.trace_store
+    application.state.approval_service = resources.approval_service
 
     register_exception_handlers(application)
     install_request_middleware(application)
@@ -97,6 +99,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(users.router, prefix="/api/v1")
     application.include_router(retrieval.router, prefix="/api/v1")
     application.include_router(traces.router, prefix="/api/v1")
+    application.include_router(approvals.router, prefix="/api/v1")
 
     logger.info("application_initialized")
     return application

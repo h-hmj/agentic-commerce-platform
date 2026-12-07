@@ -207,6 +207,62 @@ class Settings(BaseSettings):
         description="Default offline evaluation dataset path.",
     )
 
+    # Phase-six MCP, HITL, explanation, and risk configuration.
+    mcp_enabled: bool = Field(
+        default=False,
+        description="Expose the optional MCP server. Disabled by default.",
+    )
+    mcp_transport: Literal["stdio", "streamable-http"] = Field(
+        default="stdio",
+        description="MCP transport for the standalone MCP server.",
+    )
+    mcp_host: str = Field(
+        default="127.0.0.1",
+        min_length=1,
+        max_length=128,
+        description="Bind host for MCP streamable HTTP.",
+    )
+    mcp_port: int = Field(
+        default=8020,
+        ge=1,
+        le=65535,
+        description="Bind port for MCP streamable HTTP.",
+    )
+    mcp_user_id: str = Field(
+        default="u-demo-001",
+        min_length=1,
+        max_length=128,
+        description="Current demo user scope for MCP profile tools.",
+    )
+    hitl_enabled: bool = Field(
+        default=True,
+        description="Enable the minimal human-in-the-loop approval gate.",
+    )
+    approval_ttl_seconds: int = Field(
+        default=1800,
+        ge=30,
+        le=86400,
+        description="Approval request time-to-live in seconds.",
+    )
+    approval_store_type: Literal["in_memory"] = Field(
+        default="in_memory",
+        description="Approval storage. Phase six uses an in-memory demo store.",
+    )
+    approval_reviewer_id: str = Field(
+        default="demo-reviewer",
+        min_length=1,
+        max_length=128,
+        description="Demo reviewer identity allowed to decide approvals.",
+    )
+    explanation_enabled: bool = Field(
+        default=True,
+        description="Attach rule-grounded recommendation explanations.",
+    )
+    risk_assessment_enabled: bool = Field(
+        default=True,
+        description="Attach structured risk assessment to workflow results.",
+    )
+
     # Phase-four persistence, memory, and retrieval configuration.
     database_url: str = Field(
         default="sqlite:///./data/agentic_commerce.db",

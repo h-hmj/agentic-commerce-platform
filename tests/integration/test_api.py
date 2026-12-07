@@ -30,6 +30,11 @@ def test_health_endpoint(client: TestClient) -> None:
         "trace_store_status": "memory",
         "security_enabled": True,
         "evaluation_enabled": True,
+        "mcp_enabled": False,
+        "mcp_transport": "stdio",
+        "hitl_enabled": False,
+        "explanation_enabled": True,
+        "risk_assessment_enabled": True,
     }
     assert response.headers["X-Request-ID"]
 

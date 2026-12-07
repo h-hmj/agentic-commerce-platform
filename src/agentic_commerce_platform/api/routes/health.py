@@ -49,6 +49,26 @@ class HealthResponse(BaseModel):
         default=True,
         description="Whether the offline evaluation module is enabled.",
     )
+    mcp_enabled: bool = Field(
+        default=False,
+        description="Whether the optional MCP server is enabled.",
+    )
+    mcp_transport: Literal["stdio", "streamable-http"] = Field(
+        default="stdio",
+        description="Configured MCP transport.",
+    )
+    hitl_enabled: bool = Field(
+        default=True,
+        description="Whether the minimal human approval gate is enabled.",
+    )
+    explanation_enabled: bool = Field(
+        default=True,
+        description="Whether rule-grounded recommendation explanations are enabled.",
+    )
+    risk_assessment_enabled: bool = Field(
+        default=True,
+        description="Whether structured risk assessment is enabled.",
+    )
 
 
 @router.get(
@@ -81,4 +101,9 @@ async def health(
         database_configured=bool(settings.database_url),
         security_enabled=settings.security_check_enabled,
         evaluation_enabled=settings.evaluation_enabled,
+        mcp_enabled=settings.mcp_enabled,
+        mcp_transport=settings.mcp_transport,
+        hitl_enabled=settings.hitl_enabled,
+        explanation_enabled=settings.explanation_enabled,
+        risk_assessment_enabled=settings.risk_assessment_enabled,
     )

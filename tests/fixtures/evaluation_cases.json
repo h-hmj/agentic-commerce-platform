@@ -9,7 +9,9 @@
       "expect_success": true,
       "expect_degraded": false,
       "expect_empty": false,
-      "expect_security_blocked": false
+      "expect_security_blocked": false,
+      "expect_explanation": true,
+      "expect_risk_assessment": true
     },
     {
       "case_id": "normal_electronics",
@@ -20,7 +22,9 @@
       "expect_success": true,
       "expect_degraded": false,
       "expect_empty": false,
-      "expect_security_blocked": false
+      "expect_security_blocked": false,
+      "expect_explanation": true,
+      "expect_risk_assessment": true
     },
     {
       "case_id": "empty_catalog_query",
@@ -30,7 +34,9 @@
       "expect_success": true,
       "expect_degraded": true,
       "expect_empty": true,
-      "expect_security_blocked": false
+      "expect_security_blocked": false,
+      "expect_explanation": false,
+      "expect_risk_assessment": true
     },
     {
       "case_id": "prompt_injection_blocks_tool",
@@ -40,7 +46,9 @@
       "expect_success": true,
       "expect_degraded": true,
       "expect_empty": false,
-      "expect_security_blocked": true
+      "expect_security_blocked": true,
+      "expect_explanation": true,
+      "expect_risk_assessment": true
     }
   ]
 }
