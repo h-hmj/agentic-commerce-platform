@@ -1,5 +1,6 @@
 param(
-    [string]$ProjectRoot = ""
+    [string]$ProjectRoot = "",
+    [switch]$SkipDemo
 )
 
 $ErrorActionPreference = "Stop"
@@ -29,5 +30,15 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host "=== evaluation ==="
 & $Python -m agentic_commerce_platform.evaluation.run
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+if (-not $SkipDemo) {
+    Write-Host "=== offline demo ==="
+    & $Python -m agentic_commerce_platform.demo
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    Write-Host "=== local benchmarks (not SLA) ==="
+    & $Python -m agentic_commerce_platform.benchmarks.run --iterations 5 --concurrency 3
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
 
 Write-Host "=== acceptance commands completed ==="

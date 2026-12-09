@@ -9,6 +9,7 @@
 - **阶段 4.5：真实 LLM、Tool Calling 与 Agent 执行轨迹**
 - **阶段五：Agent 安全、可靠性、自动评估与工程化**
 - **阶段六：MCP 服务化、人机协同与可解释推荐**
+- **阶段七：最终工程化、演示系统与项目交付**
 
 阶段三通过 **真实编译的 LangGraph StateGraph** 将五个专业 Agent 串成可执行流程，
 并由 `SupervisorOrchestrator` 负责依赖注入、执行、错误降级和响应聚合。阶段四在
@@ -118,8 +119,14 @@ Trace 增强、离线评估和 Dockerfile。阶段六增加官方 MCP SDK 实现
   - 内存 ApprovalStore、审批状态机、审批 API 和 `/workflows/{id}/resume`。
   - 规则可解释推荐 `ProductExplanation` 和结构化 `RiskAssessment`。
   - 阶段六 Trace 事件、评估指标、配置、Docker/MCP/HITL 文档。
+- 阶段七：
+  - 从零安装、preflight、离线 wheelhouse 和统一验收脚本。
+  - 一键离线 Demo：`python -m agentic_commerce_platform.demo`。
+  - 本地 benchmark：`python -m agentic_commerce_platform.benchmarks.run`。
+  - 最终架构图、Mermaid 流程图、API/MCP/HITL/安装/验收文档。
+  - 轻量性能、并发、超时和失败预算 smoke check。
 - 阶段一 skeleton API 继续兼容。
-- 全部测试通过；具体数量见 [阶段六验收](docs/phase-6-acceptance.md)。
+- 全部测试通过；具体数量见 [阶段七验收](docs/phase-7-acceptance.md)。
 
 ## 阶段四快速开始
 
@@ -841,11 +848,15 @@ tests/regression/test_phase1_phase2_compatibility.py
   - `tests/integration/test_phase6_explanations.py`
   - `tests/unit/test_phase6_approval_store.py`
   - 阶段五评估测试扩展阶段六指标
+- 阶段七：
+  - `tests/integration/test_phase7_performance.py`
+  - `tests/integration/test_phase7_demo.py`
+  - `tests/integration/test_phase7_safety.py`
 
 当前实际结果：
 
 ```text
-318 passed, 1 skipped, 1 warning
+330 passed, 1 skipped, 1 warning
 ```
 
 唯一 warning 是第三方 FastAPI/Starlette TestClient 对 httpx 的弃用提示，不是项目
@@ -856,7 +867,7 @@ tests/regression/test_phase1_phase2_compatibility.py
 ```powershell
 $env:RUN_REDIS_INTEGRATION = "1"
 .\.venv\Scripts\python.exe -m pytest -q
-# 319 passed, 1 warning
+# 331 passed, 1 warning
 ```
 
 真实 LLM 测试不需要 API Key：新增测试使用 `httpx.MockTransport` 验证 HTTP 协议、
@@ -869,6 +880,112 @@ Redis/PostgreSQL/外部向量库，不访问真实 LLM。
 .\.venv\Scripts\python.exe -m agentic_commerce_platform.evaluation.run
 # total=4 passed=4 failed=0
 ```
+
+## 阶段七最终交付
+
+### 技术栈
+
+- Python 3.12 / FastAPI / Pydantic v2 / SQLAlchemy 2 / Alembic。
+- LangGraph 1.2 StateGraph + InMemorySaver checkpoint。
+- 官方 Python MCP SDK 1.16（FastMCP）。
+- OpenAI-compatible Provider + 默认 MockLLMProvider。
+- SQLite、Redis（可选）、确定性本地 Embedding、内存/SQLite 向量索引。
+- pytest / pytest-asyncio / ruff；内存 TraceStore 和 ApprovalStore。
+
+### 核心流程入口
+
+| 流程 | 代码/文档 |
+| --- | --- |
+| Tool Calling | `tools/executor.py` + `tools/registry.py`；[架构图](docs/architecture.md#4-tool-calling-流程) |
+| RAG | `services/retrieval_service.py` + 本地向量索引；[架构图](docs/architecture.md#5-rag-检索流程) |
+| 用户画像/记忆 | `services/profile_service.py` + `services/memory_service.py`；[架构图](docs/architecture.md#6-用户画像与记忆流程) |
+| MCP | `mcp_server.py` + FastMCP；[MCP 文档](docs/mcp.md) |
+| HITL | `orchestration/graph.py` + `approval_service.py`；[HITL 文档](docs/hitl.md) |
+| 安全/降级/Trace | `infrastructure/security` + `trace_recorder.py`；[架构图](docs/architecture.md#9-失败降级与-trace) |
+
+### 系统总体架构
+
+```mermaid
+flowchart TB
+    C[Client / MCP Client] --> API[FastAPI :8000]
+    C --> MCP[FastMCP stdio / :8020/mcp]
+    API --> S[Application Services]
+    MCP --> T[ToolRegistry + ToolExecutor]
+    S --> SUP[Supervisor]
+    SUP --> LG[LangGraph]
+    LG --> A[5 Agents]
+    A --> R[Repositories]
+    T --> R
+    R --> DB[InMemory / SQLite]
+    R --> MEM[InMemory / Redis]
+    R --> V[Local Vector Index]
+    LG --> AP[InMemory ApprovalStore]
+    API --> TR[TraceStore]
+    MCP --> TR
+    LG --> TR
+```
+
+### LangGraph 工作流
+
+```mermaid
+flowchart LR
+    S([START]) --> I[initialize_request]
+    I --> P[user_profile]
+    I --> C[catalog]
+    P --> R[recommendation]
+    C --> R
+    R -->|candidates| V[inventory]
+    R -->|empty/failure| G[aggregate]
+    V --> F[inventory_filter]
+    F -->|available| M[marketing]
+    F -->|empty/failure| G
+    M --> G
+    G --> E([END])
+```
+
+HITL 开启时为独立变体：`marketing → approval_gate → aggregate`。全部 10 张图见
+[最终架构](docs/architecture.md)。
+
+### 一键离线演示
+
+```powershell
+.\.venv\Scripts\python.exe -m agentic_commerce_platform.demo
+```
+
+演示 health、skeleton、五 Agent、RAG、画像/记忆、Tool Calling/Trace、解释/风险、
+高风险 pending、批准 resume、拒绝路径、MCP list/call/current_user 拒绝。
+
+默认 Mock、内存数据、无外部网络、无真实 Key、无 Docker daemon。
+
+### 本地性能检查
+
+```powershell
+.\.venv\Scripts\python.exe -m agentic_commerce_platform.benchmarks.run `
+  --iterations 10 --concurrency 4
+```
+
+输出 health、顺序/并发 workflow、MCP 并发、TraceStore 并发、ApprovalStore 并发。
+这是本机 smoke benchmark，**不是生产 SLA**。
+
+### 文档地图
+
+- [最终架构与 10 张流程图](docs/architecture.md)
+- [阶段七架构](docs/phase-7-architecture.md)
+- [阶段七验收](docs/phase-7-acceptance.md)
+- [API](docs/api.md)
+- [MCP](docs/mcp.md)
+- [HITL](docs/hitl.md)
+- [安装/离线 wheelhouse](docs/development-setup.md)
+
+### 求职展示建议
+
+建议重点讲：
+
+1. Supervisor + LangGraph 只做编排，业务规则留在 Agent。
+2. LLM 工具选择与服务端 ToolExecutor/allowlist/权限的边界。
+3. 真实 LangGraph interrupt/resume 的 HITL 状态机，而不是 sleep 轮询。
+4. 规则解释如何避免 LLM 编造用户事实，以及风险/Trace 的可追溯性。
+5. MCP 是协议入口而不是 A2A，以及内存状态/生产能力的边界。
 
 ## 设计决策
 
@@ -890,8 +1007,8 @@ Redis/PostgreSQL/外部向量库，不访问真实 LLM。
 
 ## 后续阶段规划
 
-1. **阶段七：生产可观测性**：OpenTelemetry、Prometheus、持久化 Trace 和告警。
-2. **阶段八：生产部署**：鉴权、RBAC、限流、异步数据库、Redis/向量集群和分布式调度。
+1. **阶段八：生产可观测性**：OpenTelemetry、Prometheus、持久化 Trace 和告警。
+2. **阶段九：生产部署**：鉴权、RBAC、限流、异步数据库、Redis/向量集群和分布式调度。
 3. **后续扩展**：A2A、多租户审批、真实营销发布、HITL 通知和工作流持久化。
 
 ## 设计文档
@@ -908,6 +1025,9 @@ Redis/PostgreSQL/外部向量库，不访问真实 LLM。
 - [阶段五验收记录](docs/phase-5-acceptance.md)
 - [阶段六架构说明](docs/phase-6-architecture.md)
 - [阶段六验收记录](docs/phase-6-acceptance.md)
+- [阶段七架构说明](docs/phase-7-architecture.md)
+- [阶段七验收记录](docs/phase-7-acceptance.md)
+- [最终架构与流程图](docs/architecture.md)
 - [MCP 使用文档](docs/mcp.md)
 - [HITL 审批流程](docs/hitl.md)
 - [API 文档](docs/api.md)

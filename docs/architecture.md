@@ -1,284 +1,279 @@
-# 阶段一架构说明
+# agentic-commerce-platform 最终架构
 
-> **历史文档说明**：本文描述阶段一的工程骨架。阶段二新增五个独立专业 Agent，阶段三
-> 已通过 LangGraph Supervisor 完成多 Agent 编排。阶段二实现见
-> [phase-2-architecture.md](phase-2-architecture.md)，阶段三实现见
-> [phase-3-architecture.md](phase-3-architecture.md)。
+> 本文描述阶段七完成时的实际架构。阶段一至阶段六的历史细节仍保留在各自文档中；
+> 本文是面试和最终交付的主架构文档。
 
-## 1. 范围
+## 1. 系统总体架构
 
-本文描述 `agentic-commerce-platform` 阶段一的工程骨架。阶段一的目标不是实现
-推荐业务，而是建立可运行、可测试、可扩展的分层基础，使后续 Agent、LangGraph、
-RAG、记忆和可观测性能力可以在稳定边界上逐步接入。
+```mermaid
+flowchart TB
+    Client[Browser / curl / MCP Client] --> API[FastAPI API :8000]
+    Client --> MCP[MCP FastMCP :stdio or :8020/mcp]
+    API --> Services[Application Services]
+    MCP --> Tools[ToolRegistry + ToolExecutor]
+    Services --> Supervisor[SupervisorOrchestrator]
+    Services --> Tools
+    Supervisor --> Graph[LangGraph StateGraph]
+    Graph --> Agents[5 Professional Agents]
+    Agents --> Repos[Repositories / Services]
+    Tools --> Repos
+    Repos --> Memory[InMemory / SQLite]
+    Repos --> Redis[Redis optional]
+    Repos --> Vector[Deterministic local vector index]
+    Graph --> Approvals[InMemory ApprovalStore]
+    API --> Trace[In-memory TraceStore]
+    MCP --> Trace
+    Graph --> Trace
+    Approvals --> Trace
+```
 
-### 阶段一包含
-
-- FastAPI 最小服务与健康检查。
-- 推荐接口骨架、服务层和演示 Agent。
-- Pydantic v2 领域契约。
-- 配置、异常、日志、LLM Provider 抽象。
-- 后续 LangGraph 状态类型。
-- 离线测试。
-
-### 阶段一不包含
-
-- 真实商品数据、检索、排序和推荐。
-- 真实 LLM 调用。
-- Supervisor、图节点、并行 Agent 协作。
-- 数据库、Redis、向量数据库、消息队列和监控系统。
-- 用户画像、长期记忆和 Human-in-the-loop。
-
-## 2. 分层结构
+分层：
 
 ```text
-HTTP Client
-    │
-    ▼
-API 层（FastAPI routes / middleware / exception handlers）
-    │  只做协议适配、依赖查找、request_id 和错误映射
-    ▼
-Service 层（RecommendationService）
-    │  负责用例编排、计时、日志、异常转换
-    ▼
-Agent 层（BaseAgent / DemoAgent）
-    │  负责生命周期、超时、重试扩展点、统一 AgentResult
-    ▼
-Infrastructure 层（LLMProvider / MockLLMProvider / logging）
-    │
-    ▼
-Domain 层（models / enums / errors）
+api → services / orchestration → agents → domain ports → infrastructure
 ```
 
-依赖方向总体为：API → Service → Agent/Infrastructure → Domain。Domain 不依赖
-FastAPI、LLM 或具体存储实现。当前 `DemoAgent` 是阶段一唯一的具体 Agent，
-并且只是链路演示。
+依赖方向向下。Agent 不创建 Repository、LLM、ToolRegistry 或 HTTP Client。
 
-## 3. 模块职责
+## 2. LangGraph 主工作流
 
-| 模块 | 职责 |
-| --- | --- |
-| `settings.py` | 从环境变量/`.env` 加载并校验配置，保护 API Key |
-| `domain/models.py` | 请求、商品、Agent 结果、响应、错误的 Pydantic 契约 |
-| `domain/enums.py` | 推荐场景与响应状态枚举 |
-| `domain/errors.py` | 项目级异常层级与稳定错误码 |
-| `agents/base.py` | Agent 公共生命周期：计时、日志、超时、异常转结果、重试钩子 |
-| `agents/demo.py` | 仅用于验证链路的 DemoAgent，不做业务推荐 |
-| `services/recommendation_service.py` | 用例编排：request_id、调用 Agent、构造响应、异常处理 |
-| `infrastructure/llm/base.py` | 与供应商无关的 `LLMProvider` Protocol |
-| `infrastructure/llm/mock_provider.py` | 完全离线、确定性的 Mock Provider |
-| `infrastructure/observability/logging.py` | 统一日志格式、request_id/agent_name 上下文 |
-| `orchestration/state.py` | 为未来 LangGraph 预留的 TypedDict 状态 |
-| `api/app.py` | FastAPI 工厂、依赖组装、路由注册 |
-| `api/middleware.py` | request_id 解析、访问日志、`X-Request-ID` |
-| `api/exception_handlers.py` | 异常到稳定 JSON 的集中映射 |
-| `api/dependencies.py` | 从 `app.state` 获取单例配置与服务 |
-| `api/routes/*` | 薄路由：校验、依赖注入、调用 Service |
+```mermaid
+flowchart LR
+    Start([START]) --> Init[initialize_request]
+    Init --> Profile[user_profile]
+    Init --> Catalog[catalog]
+    Profile --> Rec[recommendation]
+    Catalog --> Rec
+    Rec -->|有候选| Inv[inventory]
+    Rec -->|空/失败| Agg[aggregate]
+    Inv --> Filter[inventory_filter]
+    Filter -->|有可售商品| Marketing[marketing]
+    Filter -->|空/失败| Agg
+    Marketing --> Agg
+    Agg --> End([END])
+```
 
-## 4. 推荐请求时序
+真实代码：`src/agentic_commerce_platform/orchestration/graph.py`。
+
+- 8 个主节点。
+- profile/catalog 并行 fan-out，recommendation fan-in。
+- 条件路由：空结果/失败跳过后续节点。
+- HITL 启用时使用独立变体：`marketing → approval_gate → aggregate`，主图不变。
+- 不会因为等待人工而 sleep 或阻塞 HTTP。
+
+## 3. 五 Agent 职责
+
+```mermaid
+flowchart TB
+    Profile[UserProfileAgent] --> Rec[RecommendationAgent]
+    Catalog[CatalogAgent] --> Rec
+    Rec --> Inventory[InventoryAgent]
+    Inventory --> Marketing[MarketingAgent]
+    Marketing --> Response[WorkflowRecommendationResponse]
+```
+
+| Agent | 职责 | 主要数据 |
+| --- | --- | --- |
+| UserProfileAgent | 规则画像、行为优先级、记忆来源 | 行为、画像、记忆 |
+| CatalogAgent | 结构化/RAG 搜索、可选 Tool Calling | 商品目录、向量索引 |
+| RecommendationAgent | 规则排序、多样性、解释 | 画像、候选商品、检索分数 |
+| InventoryAgent | 库存可用性、低库存告警 | 库存 Repository |
+| MarketingAgent | 文案、基础合规词检查 | 最终商品、画像风格 |
+
+排序不交给 LLM；LLM 主要用于文案/工具选择/可选解释。
+
+## 4. Tool Calling 流程
+
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant R as ToolRegistry
+    participant P as ToolCallPolicy
+    participant E as ToolExecutor
+    participant S as Service/Repository
+    participant T as TraceStore
+
+    A->>R: 请求工具名
+    R->>R: allowlist 检查
+    R->>P: capability / data_scope
+    P-->>E: 允许
+    E->>E: Pydantic 参数校验
+    E->>S: 执行
+    S-->>E: 输出
+    E->>T: tool_call + retry/error
+    E-->>A: ToolExecutionResult
+```
+
+现有工具：
 
 ```text
-Client
-  │ POST /api/v1/recommend + X-Request-ID
-  ▼
-Request middleware
-  │ 校验/生成 request_id，绑定日志上下文，开始计时
-  ▼
-FastAPI route
-  │ Review Pydantic 校验，获取 RecommendationService
-  ▼
-RecommendationService
-  │ 生成/沿用 request_id，记录开始日志
-  │ 调用 DemoAgent.run(request=request)
-  ▼
-BaseAgent
-  │ 计时、日志、asyncio.wait_for 超时
-  ▼
-DemoAgent
-  │ 组装“阶段一链路检查”提示词
-  ▼
-MockLLMProvider
-  │ 返回固定 Mock 文本，无网络
-  ▼
-BaseAgent
-  │ 统一 AgentResult，补齐 agent_name 和 latency_ms
-  ▼
-RecommendationService
-  │ 检查 success，构造 status=skeleton、products=[] 的响应
-  ▼
-Route → Middleware
-  │ 添加 X-Request-ID，记录成功/失败与总耗时
-  ▼
-Client
+search_catalog
+check_inventory
+get_user_profile
 ```
 
-## 5. 配置设计
+只读工具才允许有限重试；失败预算按请求隔离。
 
-`Settings` 继承 `pydantic_settings.BaseSettings`：
+## 5. RAG 检索流程
 
-- 配置来源：`.env` 和同名环境变量（大小写不敏感）。
-- 默认值适用于本地开发；API Key 默认为空。
-- `app_env` 限制为 `development`、`test`、`production`。
-- `log_level`、`log_format`、端口和 Provider 有显式校验。
-- 生产环境禁止 `debug=true`。
-- 阶段一仅接受 `llm_provider=mock`，防止配置了未实现的真实 Provider 却静默降级。
-- API Key 使用 `SecretStr`，格式化 settings 对象不会泄露真实值。
-- `get_settings()` 使用 `lru_cache`，保证进程级配置只加载一次。
+```mermaid
+flowchart LR
+    Query[Query + filters] --> Embed[Deterministic embedding]
+    Embed --> Vector[Local/SQLite vector search]
+    Vector --> Candidates[Candidates + scores]
+    Candidates --> Filter[Repository filters]
+    Filter --> Rank[RecommendationAgent]
+    Vector -->|failure/empty| Keyword[Keyword fallback]
+    Keyword --> Rank
+```
 
-配置错误会抛出 `ConfigurationError`，不会带病启动，也不会在 API 响应中回显配置值。
+边界：
 
-## 6. 领域契约
+- 确定性哈希 Embedding，不是生产语义模型。
+- 本地/ SQLite 向量索引，不是向量数据库集群。
+- RAG 是召回辅助，排序仍由规则 Agent 决定。
+- 失败显式 warning + degraded，不伪造候选。
 
-- `RecommendationContext` 使用显式字段而不是自由字典，拒绝未知字段。
-- `RecommendationRequest.user_id` 非空，`scene` 默认 `home`，`num_items` 限制为 1–50。
-- `Product` 的价格使用 `Decimal`，价格与库存均不允许为负数。
-- `AgentResult` 要求失败时必须有 `error`，成功时不能携带 `error`。
-- `RecommendationResponse` 明确 `status` 和 `total_latency_ms`。
-- `ErrorResponse` 由 `request_id + error{code,message,details}` 组成，所有受控错误共用。
-- 所有模型 `extra="forbid"`，避免未知字段悄悄进入系统。
+## 6. 用户画像与记忆流程
 
-## 7. 异常与错误映射
+```mermaid
+flowchart LR
+    Behavior[Behavior API] --> Repo[Behavior repository]
+    Behavior --> Memory[InMemory / Redis]
+    Repo --> Profile[ProfileService]
+    Memory --> Profile
+    Profile --> Cache[Profile cache]
+    Profile --> Agent[UserProfileAgent]
+    Agent --> Rec[RecommendationAgent]
+```
+
+- Redis 可选；不可用时显式降级到 InMemory/数据库。
+- profile 来源通过 `profile_source`、`memory_source`、`data_source` 暴露。
+- 画像解释不是事实本身；LLM 不可用时规则画像保留。
+- 当前测试默认不依赖 Redis；可选真实 Redis 已单独验证。
+
+## 7. MCP Server 流程
+
+```mermaid
+sequenceDiagram
+    participant C as MCP Client
+    participant M as FastMCP
+    participant X as ToolExecutor
+    participant R as Repository
+    participant T as Trace
+
+    C->>M: list_tools / call_tool
+    M->>M: Pydantic input schema
+    M->>X: execute(tool_name, args)
+    X->>X: allowlist/capability/current_user/security
+    X->>R: read data
+    R-->>X: structured output
+    X->>T: trace_id + tool call
+    X-->>M: MCPToolResponse
+    M-->>C: structured content
+```
+
+- MCP 是外部协议入口；内部 Tool Calling 是 Agent 执行入口。
+- MCP 不复用第二套数据，不创建隐藏 Agent/Repository。
+- 默认 stdio；可选 streamable HTTP `/mcp`，端口 8020。
+- 不是 A2A，不是生产 MCP 集群。
+
+## 8. HITL 审批与 interrupt/resume
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending: high-risk marketing
+    pending --> approved: approve
+    pending --> rejected: reject
+    pending --> expired: TTL
+    pending --> cancelled: cancel
+    approved --> resumed: workflow resume
+    rejected --> ended: safe end
+    expired --> failed: no success
+    cancelled --> failed: no success
+    resumed --> [*]
+    ended --> [*]
+    failed --> [*]
+```
+
+```mermaid
+sequenceDiagram
+    participant U as User/API
+    participant G as LangGraph
+    participant A as ApprovalStore
+    participant T as Trace
+
+    U->>G: workflow/recommend
+    G->>G: marketing compliance aware
+    G->>A: create pending approval
+    G-->>U: pending_approval + approval_id
+    U->>A: approve/reject
+    A->>T: approval event
+    U->>G: workflows/{id}/resume
+    G->>A: read authoritative status
+    G-->>U: approved/rejected response
+```
+
+关键：
+
+- 真实 `interrupt()`。
+- `InMemorySaver` checkpoint，`thread_id=workflow_id`。
+- `Command(resume={"approval_id": ...})`。
+- 审批状态以服务端 store 为准，客户端不能伪造 approved。
+- 内存状态，重启丢失。
+
+## 9. 失败、降级与 Trace
+
+```mermaid
+flowchart LR
+    Request --> Security{Security}
+    Security -->|high risk| Block[Block tools + warning]
+    Security -->|ok| LLM[LLM / Tool]
+    LLM -->|timeout/5xx| Retry[Bounded retry]
+    Retry -->|fail| Fallback[Safe fallback]
+    LLM -->|success| Result[Normal result]
+    Fallback --> Risk[degraded + risk + warning]
+    Block --> Risk
+    Result --> Trace[Trace]
+    Risk --> Trace
+```
+
+- 安全：基础 Prompt 检测、capability、data_scope、参数校验。
+- LLM：有限重试/超时；Tool：只读有限重试、超时、失败预算。
+- Agent/Workflow：显式超时。
+- 降级：`degraded`、warning、`data_source`。
+- Trace：内存、最多 500 条、脱敏、截断、失败不影响主流程。
+
+## 10. 数据与来源
 
 ```text
-EcommercePlatformError
-├── ConfigurationError          → HTTP 500 configuration_error
-├── AgentExecutionError         → HTTP 502 agent_execution_error
-└── ExternalServiceError        → HTTP 503 external_service_error
+in_memory_demo  ← 默认演示
+database        ← USE_REAL_ADAPTERS=true
+redis           ← optional memory
+local vector    ← deterministic embeddings
+mock            ← MockLLMProvider
+openai_compatible ← real provider when explicitly configured
 ```
 
-- 领域层只表达错误语义，不返回 HTTP 响应。
-- API 层集中映射状态码和面向客户端的稳定文案。
-- 参数校验错误统一转换为 HTTP 422 `validation_error`。
-- 框架 404/405 也转换为同一 `ErrorResponse` 结构。
-- API 不返回堆栈、内部异常文本或完整输入数据。
-- 服务端日志保留错误码、request_id、路径和必要的异常信息。
-- 不静默吞掉异常：Agent 将异常转为失败结果并记录；Service 将失败结果转换为
-  `AgentExecutionError`；API 统一记录并返回安全错误。
+所有响应显式暴露数据来源，不能把 demo 数据描述成真实生产数据。
 
-## 8. 日志与可观测性
+## 11. 明确边界
 
-使用标准库 `logging`，通过 `configure_logging()` 统一配置 `agentic_commerce_platform`
-命名空间。默认控制台格式：
+- 不是生产分布式系统或 SLA 平台。
+- 没有 A2A、MoE、量化、真实支付/订单/物流。
+- MCP 是开发演示服务，不是生产集群。
+- 基础安全检测不是完整安全体系。
+- 规则解释不是 LLM 推理；风险检测不是专业风控。
+- 审批/Trace 是内存状态，不是持久化审计。
+- Dockerfile 可通过静态检查不等于镜像已实际构建运行。
 
-```text
-2026-11-21T... | INFO | agentic_commerce_platform.agents.base | agent_completed | request_id=... agent_name=demo_agent duration_ms=0.18 attempt=1
-```
+## 12. 阶段文档
 
-`LOG_FORMAT=json` 时输出单行 JSON，可平滑接入后续日志采集。每条记录保证包含：
-
-- `timestamp`
-- `level`
-- `logger`（模块名）
-- `message`
-- `request_id`
-- `agent_name`
-
-通过 `contextvars` 在中间件和 Agent 生命周期中自动注入关联字段，避免每个日志调用
-重复传参。以下信息不进入日志：
-
-- API Key 或任何凭据。
-- 完整 Prompt。
-- 完整用户上下文/画像。
-- 请求体原文。
-- 完整堆栈的 API 响应（只在服务端日志中记录）。
-
-## 9. Agent 运行时
-
-`BaseAgent` 统一处理：
-
-- 名称与执行策略校验。
-- 每次调用的计时。
-- 开始、完成、失败日志。
-- `asyncio.wait_for` 超时。
-- 普通异常到失败 `AgentResult` 的转换。
-- 统一的 `AgentResult.agent_name`/`latency_ms` 归一化。
-- `_should_retry` 重试扩展点和退避等待。
-- 取消（`CancelledError`）和解释器级异常不被吞掉。
-
-子类只需实现 `execute()`。阶段一的 `DemoAgent` 不进行检索、排序或推荐。
-`max_retries` 默认 0，`_should_retry` 默认不重试，后续可按 Provider 错误类型扩展。
-
-## 10. LLM Provider 抽象
-
-`LLMProvider` 是 `runtime_checkable` Protocol，核心方法：
-
-```python
-async def generate(
-    self,
-    prompt: str,
-    *,
-    system_prompt: str | None = None,
-    metadata: dict[str, Any] | None = None,
-) -> str: ...
-```
-
-`MockLLMProvider`：
-
-- 不发起网络请求，不需要 API Key。
-- 忽略 Prompt，返回固定文本，因此测试完全确定。
-- 支持通过 `fail=True` 模拟失败并抛出 `ExternalServiceError`。
-- 输出显式包含“MOCK、不是真实大模型、不包含真实商品推荐”。
-- `build_llm_provider()` 是未来接入真实 Provider 的替换点。
-
-## 11. RecommendationService
-
-Service 负责用例级编排，路由不承载业务逻辑：
-
-1. 接受已验证的 `RecommendationRequest`。
-2. 创建或沿用 request_id。
-3. 在请求日志上下文中调用 DemoAgent。
-4. 检查 Agent 结果并在失败时抛出 `AgentExecutionError`。
-5. 构造 `status=skeleton`、`products=[]` 的响应。
-6. 记录 Agent 结果和端到端耗时。
-7. 将未预期异常保留为 cause，交给 API 层安全返回。
-
-阶段一响应中的 `agent_results` 非空，因为它真实执行了 DemoAgent + MockLLMProvider。
-这是对验收示例中空 `agent_results` 的扩展，不代表真实推荐能力。
-
-## 12. LangGraph 状态预留
-
-`RecommendationState` 使用 `TypedDict(total=False)` 预留：
-
-```python
-request_id: str
-user_id: str
-scene: str
-num_items: int
-products: list[Product]
-agent_results: dict[str, AgentResult]
-errors: list[str]
-```
-
-当前没有安装 LangGraph，也没有 Supervisor、节点、边、图或 checkpoint。该类型仅作为
-后续阶段的契约起点；未来节点可按需补充画像、检索候选、库存约束和人工审批字段。
-
-## 13. 测试策略
-
-- 单元测试隔离配置、模型、异常、Agent、Provider 和 Service。
-- API 集成测试使用 FastAPI `TestClient`，不启动外部服务。
-- 测试配置显式注入，API Key 为空，Provider 固定为 Mock。
-- 使用 monkeypatch 阻断 `socket.create_connection`，验证请求链路无出站网络。
-- 测试覆盖 422、404、502 的统一错误结构。
-- 日志测试验证 request_id/agent_name、JSON 字段和敏感字段缺失。
-
-## 14. 关键设计决策
-
-| 决策 | 原因 |
-| --- | --- |
-| 使用标准 `logging` 而非引入 structlog | 阶段一依赖更少；JSON formatter 已满足后续扩展 |
-| Domain 模型不允许额外字段 | 防止 API 契约漂移和未审查数据进入系统 |
-| API 不返回内部异常文本 | 满足安全要求，便于稳定客户端错误处理 |
-| 服务层负责 request_id 和计时 | 路由保持薄；Service 可被非 HTTP 入口复用 |
-| DemoAgent 而非真实业务 Agent | 只验证基础设施，不提前实现阶段二 |
-| Provider 工厂只允许 mock | 配置了不存在的 Provider 时快速失败，不静默降级 |
-| 阶段一不接入 LangGraph | 避免为不存在的图引入依赖和伪实现 |
-| 显式依赖组装放在 app factory | 便于测试注入，避免全局可变业务状态 |
-
-## 15. 后续扩展建议
-
-1. 在 `infrastructure` 增加真实 LLM Provider、商品仓储和向量检索适配器。
-2. 在 `agents` 逐个增加用户画像、检索、推荐、库存、文案 Agent。
-3. 在 `orchestration` 引入 LangGraph，并严格使用 `RecommendationState` 作为状态契约。
-4. 增加数据库/缓存/向量库的生命周期管理和健康检查。
-5. 增加 OpenTelemetry 或结构化事件表，记录 Agent 执行轨迹。
-6. 增加离线评估数据集、指标和回归测试。
-7. 引入 Human-in-the-loop 时，在图层面处理中断、恢复和审批状态。
+- [阶段一架构](phase-1-acceptance.md)
+- [阶段二](phase-2-architecture.md)
+- [阶段三](phase-3-architecture.md)
+- [阶段四](phase-4-architecture.md)
+- [阶段 4.5](phase-4.5-architecture.md)
+- [阶段五](phase-5-architecture.md)
+- [阶段六](phase-6-architecture.md)
+- [阶段七](phase-7-architecture.md)

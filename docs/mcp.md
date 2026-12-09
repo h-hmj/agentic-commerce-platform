@@ -38,7 +38,7 @@ MCP Client 配置示例（路径替换为本机绝对路径）：
 {
   "mcpServers": {
     "agentic-commerce": {
-      "command": "E:\\Documents\\deepseek-harness\\default-workspace\\multi-agent-ecommerce-platform\\.venv\\Scripts\\python.exe",
+      "command": "<PROJECT_ROOT>\\.venv\\Scripts\\python.exe",
       "args": ["-m", "agentic_commerce_platform.mcp_server"],
       "env": {
         "MCP_ENABLED": "true",

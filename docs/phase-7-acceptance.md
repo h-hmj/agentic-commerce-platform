@@ -1,0 +1,213 @@
+# 阶段七验收记录
+
+> 验收日期：2026-12-09（Asia/Shanghai）
+>
+> 结论：阶段七的安装文档、统一 Demo、性能/并发 smoke check、最终架构文档和验收脚本
+> 已完成。当前开发环境通过测试；完全离线的验收环境仍需要验收方提供同平台 wheelhouse。
+> 本机 Docker daemon 不可用，未完成镜像构建/启动验证。
+
+## 1. 环境准备
+
+仓库不提交 `.venv`。压缩包中的旧 `.venv` 不可移植，必须删除，不能跨机器复制。
+
+```powershell
+Remove-Item -Recurse -Force .venv -ErrorAction SilentlyContinue
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip setuptools wheel
+.\.venv\Scripts\python.exe -m pip install --no-build-isolation -e ".[dev]"
+```
+
+离线环境必须在联网的同平台机器生成 wheelhouse：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build_wheelhouse.ps1 -Output .\wheelhouse
+```
+
+复制项目和 `wheelhouse/` 后：
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install --no-index --find-links .\wheelhouse setuptools wheel
+.\.venv\Scripts\python.exe -m pip install --no-index --find-links .\wheelhouse --no-build-isolation -e ".[dev]"
+```
+
+环境检查：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\preflight.ps1
+```
+
+没有 wheelhouse 时不能声称离线安装成功。
+
+## 2. 全量与回归
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+```text
+330 passed, 1 skipped, 1 warning in 15.61s
+```
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/regression -q
+```
+
+```text
+3 passed, 1 warning
+```
+
+真实 Redis 可选：
+
+```powershell
+$env:RUN_REDIS_INTEGRATION = "1"
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+```text
+331 passed, 1 warning in 17.77s
+```
+
+## 3. Ruff
+
+```powershell
+py -3.12 -m ruff check src tests migrations
+```
+
+```text
+All checks passed!
+```
+
+## 4. 自动评估
+
+```powershell
+.\.venv\Scripts\python.exe -m agentic_commerce_platform.evaluation.run
+```
+
+```text
+total=4 passed=4 failed=0
+```
+
+阶段五/六指标保留；评估仍是离线工程评估，不是线上 LLM 质量评估。
+
+## 5. Demo
+
+```powershell
+.\.venv\Scripts\python.exe -m agentic_commerce_platform.demo
+```
+
+退出码 0。覆盖：
+
+- health。
+- phase-one skeleton。
+- 五 Agent / LangGraph。
+- RAG 检索。
+- 用户画像和记忆。
+- Tool Calling / Trace。
+- 规则解释和风险。
+- 高风险 HITL pending。
+- 审批批准 + `Command(resume=...)`。
+- 审批拒绝安全结束。
+- MCP list_tools、search_catalog、current_user 拒绝。
+
+Demo 使用 Mock、内存数据，不访问外部网络，不修改真实用户数据。
+
+## 6. 性能/并发 smoke check
+
+```powershell
+.\.venv\Scripts\python.exe -m agentic_commerce_platform.benchmarks.run `
+  --iterations 3 --concurrency 2
+```
+
+本机一次实际输出：
+
+```text
+health_check: requests=3 successes=3 failures=0 avg=3.27ms p95=6.03ms max=6.03ms
+offline_workflow_sequential: requests=3 successes=3 failures=0 avg=26.03ms p95=40.34ms max=40.34ms
+offline_workflow_concurrent: requests=3 successes=3 failures=0 avg=29.30ms p95=36.04ms max=36.04ms
+mcp_search_catalog_concurrent: requests=3 successes=3 failures=0 avg=0.98ms p95=1.32ms max=1.32ms
+trace_store_concurrent_write: requests=3 successes=3 failures=0 avg=1.03ms p95=1.03ms max=1.03ms
+approval_concurrent_transition: requests=2 successes=1 failures=1
+```
+
+`approval_concurrent_transition` 的 1 failure 是预期并发冲突，不是系统失败。
+这些是本机 Mock 进程基准，**不是生产性能、吞吐或 SLA**。
+
+测试：
+
+```text
+tests/integration/test_phase7_performance.py
+```
+
+覆盖 health、顺序/并发 workflow、MCP 并发、TraceStore 并发、ApprovalStore 并发、
+慢 Tool 超时、benchmark 输出。
+
+## 7. API/MCP/HITL 验证
+
+API 全部旧路径保留，新增审批/恢复路径与阶段六一致。
+
+MCP 真实 stdio ClientSession：
+
+```text
+TOOLS ['search_catalog', 'check_inventory', 'get_user_profile']
+IS_ERROR False
+STRUCTURED_OK True
+CROSS_USER_BLOCKED True
+```
+
+HITL 已验证：
+
+- 低风险自动完成。
+- 高风险 pending。
+- 真实 interrupt。
+- 批准后 resume。
+- 拒绝后 rejected 且保留中间结果。
+- 过期不能成功。
+- 重复审批 409。
+- 未授权 403。
+- 不存在 404。
+
+## 8. 安全检查
+
+- 未发现真实 API Key、密码、Token 或 Cookie 硬编码。
+- `.env.example` Key 为空。
+- `.gitignore` 忽略 `.env`、`.venv`、`wheelhouse`、本地 DB。
+- Trace 脱敏测试保留。
+- MCP 不绕过 ToolRegistry/current_user。
+- HITL 状态由服务端 Store 控制，resume 参数不能伪造批准。
+- Demo 数据明确为内存 demo。
+- 未修改旧 API 语义。
+- `test_phase7_safety.py` 检查模板、Dockerfile、gitignore 和文档路径。
+
+## 9. Docker
+
+Dockerfile 已提供 API/MCP 结构、8000/8020、HEALTHCHECK、默认 Mock 和无密钥。
+本机 Docker daemon 不可用，实际构建失败：
+
+```text
+failed to connect to docker API at npipe:////./pipe/dockerDesktopLinuxEngine
+```
+
+因此只完成静态检查，未声称镜像构建或容器启动成功。
+
+## 10. 文档
+
+- `README.md`：项目入口、架构、安装、Demo、Benchmark、测试、限制、求职建议。
+- `docs/architecture.md`：10 张实际 Mermaid 图。
+- `docs/phase-7-architecture.md`：阶段七交付架构。
+- `docs/phase-7-acceptance.md`：本文件。
+- `docs/api.md`、`docs/mcp.md`、`docs/hitl.md`、`docs/development-setup.md`。
+
+## 11. 未验证
+
+- 完全离线且无 wheelhouse 的安装（必须准备 wheelhouse）。
+- Docker 实际构建/运行。
+- MCP streamable HTTP 独立 ClientSession 联调；stdio 已实测。
+- 真实 LLM 质量/网络。
+- 真实 PostgreSQL/MySQL。
+- 生产 RBAC、持久化审批/checkpoint/Trace、分布式部署、SLA。
+
+## 12. 交付判断
+
+代码、当前环境测试、Demo、MCP stdio 和 HITL 具备演示和求职展示条件。
+正式离线验收仍要求验收方准备 wheelhouse；Docker 需在 daemon 可用环境补验。
+不得把当前状态描述为生产级部署、完整安全/风控平台或线上 LLM 质量评估。
