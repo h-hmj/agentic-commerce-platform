@@ -121,12 +121,12 @@ docs/phase-7-acceptance.md
 - 真实支付、订单、物流。
 - 完整 Prompt Injection 防御和专业风控。
 - 生产级分布式部署、SLA、真实 LLM 质量评估。
-- Docker 实际构建在当前无 daemon 环境未验证。
+- Docker 镜像已实际构建，API 容器已验证；MCP HTTP 宿主端口 ClientSession 仍受 502 影响。
 
 ## 10. 最终交付判断
 
 代码层面具备完整演示条件；最终验收条件还取决于：
 
 - 验收方按 README/wheelhouse 准备依赖。
-- Docker daemon 可用时完成镜像构建/启动验证。
+- Docker 镜像和 API 容器已完成实际构建/启动验证；MCP HTTP 宿主端口映射仍需排查。
 - 不把本地 Mock/benchmark 结果描述为生产能力。

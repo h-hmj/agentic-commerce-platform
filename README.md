@@ -39,7 +39,9 @@ Trace 增强、离线评估和 Dockerfile。阶段六增加官方 MCP SDK 实现
 > - 阶段五的 Prompt 风险检测只是可测试的基础防护，不是完整 Prompt Injection 防御。
 > - 失败预算不是分布式熔断器；执行轨迹只存在进程内存，不是审计/可观测性平台。
 > - 离线评估是工程正确性评估，不是真实 LLM 质量评估或在线评估平台。
-> - Dockerfile 已提供；本机 Docker daemon 未运行，未完成实际镜像构建验证。
+> - Docker 镜像 `agentic-commerce-platform:phase7` 已实际构建，API 容器健康检查和工作流已验证；
+>   MCP HTTP 容器可启动且容器内 initialize 成功，但本机宿主机端口映射返回 502，尚未完成
+>   host ClientSession 联调。
 > - 没有真实支付/订单/WMS、生产级 RBAC、A2A 或分布式部署。
 > - MarketingAgent 只做基础敏感词检查，不声称完成完整广告法审查。
 >
@@ -207,12 +209,14 @@ Invoke-RestMethod http://127.0.0.1:8012/health
 Dockerfile 启动方式：
 
 ```powershell
-docker build -t agentic-commerce-platform:phase6 .
-docker run --rm -p 8000:8000 agentic-commerce-platform:phase6
+docker build -t agentic-commerce-platform:phase7 .
+docker run --rm -p 8000:8000 agentic-commerce-platform:phase7
 ```
 
-默认镜像使用 `LLM_PROVIDER=mock`，不包含真实 API Key。不要把 `.env` 或密钥 COPY
-进镜像。当前机器 Docker daemon 未运行，因此只完成 Dockerfile 静态检查。
+默认镜像使用 `LLM_PROVIDER=mock`，不包含真实 API Key。当前已实际构建
+`agentic-commerce-platform:phase7`（约 372MB），并启动 API 容器验证 `/health`、workflow
+和审批；Docker daemon 可用。MCP HTTP 容器也已启动，但宿主机端口映射的 ClientSession
+仍返回 502，不能声称 MCP HTTP 宿主联调完成。
 
 安全检查流程：
 
@@ -955,7 +959,7 @@ HITL 开启时为独立变体：`marketing → approval_gate → aggregate`。�
 演示 health、skeleton、五 Agent、RAG、画像/记忆、Tool Calling/Trace、解释/风险、
 高风险 pending、批准 resume、拒绝路径、MCP list/call/current_user 拒绝。
 
-默认 Mock、内存数据、无外部网络、无真实 Key、无 Docker daemon。
+默认 Mock、内存数据、无外部网络、无真实 Key，也不需要 Docker daemon。
 
 ### 本地性能检查
 

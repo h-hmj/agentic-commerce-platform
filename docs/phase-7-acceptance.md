@@ -180,14 +180,23 @@ HITL 已验证：
 
 ## 9. Docker
 
-Dockerfile 已提供 API/MCP 结构、8000/8020、HEALTHCHECK、默认 Mock 和无密钥。
-本机 Docker daemon 不可用，实际构建失败：
+实际结果：
 
-```text
-failed to connect to docker API at npipe:////./pipe/dockerDesktopLinuxEngine
-```
+- Docker daemon：可用（Docker Desktop 29.9.2 / Engine 29.9.2）。
+- 镜像构建：成功。
+  ```text
+  agentic-commerce-platform:phase7  372MB
+  ```
+- 修复了真实构建问题：`.dockerignore` 的 `.env.*` 曾排除 `.env.example`，导致
+  `Dockerfile COPY .env.example` 失败；已加入 `!.env.example`。
+- API 容器：启动成功，`/health` 返回 200；容器内 workflow 返回 success，
+  approval 创建/批准成功。
+- MCP streamable HTTP 容器：启动成功，容器内 `/mcp` initialize 返回 200；
+  但通过 Docker Desktop 宿主机发布端口访问时返回 502，因此宿主 ClientSession
+  仍未验证。
+- MCP stdio：此前已在宿主机用真实 ClientSession 验证通过。
 
-因此只完成静态检查，未声称镜像构建或容器启动成功。
+不能声称“MCP HTTP 宿主联调完成”；API 容器和镜像构建则已实际完成。
 
 ## 10. 文档
 
@@ -200,8 +209,8 @@ failed to connect to docker API at npipe:////./pipe/dockerDesktopLinuxEngine
 ## 11. 未验证
 
 - 完全离线且无 wheelhouse 的安装（必须准备 wheelhouse）。
-- Docker 实际构建/运行。
-- MCP streamable HTTP 独立 ClientSession 联调；stdio 已实测。
+- MCP streamable HTTP 宿主端口 ClientSession；容器内 initialize 已成功，stdio 已实测。
+- Docker Desktop 宿主端口映射的 502 仍需进一步排查。
 - 真实 LLM 质量/网络。
 - 真实 PostgreSQL/MySQL。
 - 生产 RBAC、持久化审批/checkpoint/Trace、分布式部署、SLA。

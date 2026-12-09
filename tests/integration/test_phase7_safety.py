@@ -27,6 +27,9 @@ def test_dockerfile_has_no_secret() -> None:
     assert "HEALTHCHECK" in body
     assert "EXPOSE 8000 8020" in body
     assert "MCP_ENABLED=false" in body
+    assert "COPY .env.example" in body
+    dockerignore = (_ROOT / ".dockerignore").read_text(encoding="utf-8")
+    assert "!.env.example" in dockerignore
 
 
 def test_gitignore_excludes_local_state() -> None:
