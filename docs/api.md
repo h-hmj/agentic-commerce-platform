@@ -33,7 +33,9 @@ FastAPI OpenAPI：`http://127.0.0.1:8000/docs`。
 
 `POST /api/v1/workflow/recommend` 的 `context.demo_high_risk=true` 是显式演示开关：
 它把营销文案标记为非合规，从而触发**真实** HITL 审批路径；默认 false，不影响普通请求。
-前端也可以使用 `GET /api/v1/mcp/info` 展示后端 ToolRegistry 的 MCP 元数据。
+可选 `context.min_price` / `context.max_price` 会把价格范围传给 catalog 商品检索；
+不传时保持旧行为。前端也可以使用 `GET /api/v1/mcp/info` 展示后端 ToolRegistry
+的 MCP 元数据。
 
 ## 阶段六接口
 

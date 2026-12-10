@@ -147,7 +147,9 @@ http://localhost:5173
 - Trace / Tool Calling 折叠面板。
 - MCP 元数据面板。
 
-价格输入当前只展示，不传给 workflow API；后端 workflow 请求契约没有价格过滤字段。
+价格输入会作为 `context.min_price` / `context.max_price` 传给 workflow；catalog 节点
+使用它们过滤候选商品。空结果时，同一组价格和类目也会用于 `catalog/search` 兜底浏览。
+如果只填一边价格，则只应用单边约束。
 
 ## 8. 普通推荐
 

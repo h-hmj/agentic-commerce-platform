@@ -46,6 +46,30 @@ def test_cors_allows_configured_react_origins_only() -> None:
         assert denied.headers.get("access-control-allow-origin") is None
 
 
+def test_workflow_catalog_respects_optional_price_range() -> None:
+    """Frontend price inputs are enforced by the real catalog search path."""
+    app = create_app(_settings())
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/workflow/recommend",
+            json={
+                "user_id": "u-demo-001",
+                "scene": "home",
+                "num_items": 5,
+                "context": {
+                    "keywords": [],
+                    "category": "books",
+                    "min_price": 40,
+                    "max_price": 100,
+                },
+            },
+        )
+        assert response.status_code == 200
+        products = response.json()["products"]
+        assert products
+        assert all(40 <= float(product["price"]) <= 100 for product in products)
+
+
 def test_frontend_high_risk_flow_and_mcp_metadata() -> None:
     """The frontend's real workflow/HITL/MCP endpoints work end to end."""
     app = create_app(_settings())

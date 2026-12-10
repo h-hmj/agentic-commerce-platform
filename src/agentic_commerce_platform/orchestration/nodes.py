@@ -218,6 +218,8 @@ class WorkflowNodes:
             request = CatalogInput(
                 query=" ".join(context.keywords),
                 category=context.category,
+                min_price=context.min_price,
+                max_price=context.max_price,
                 limit=max(10, min(50, state.get("num_items", 10) * 3)),
             )
             result, output, failure = await self._invoke_agent(

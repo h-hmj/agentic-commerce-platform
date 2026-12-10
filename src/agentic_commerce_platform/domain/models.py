@@ -69,6 +69,31 @@ class RecommendationContext(PlatformModel):
             "non-compliant so the real HITL approval path can be demonstrated."
         ),
     )
+    min_price: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0"),
+        max_digits=12,
+        decimal_places=2,
+        description="Optional inclusive minimum product price for catalog filtering.",
+    )
+    max_price: Decimal | None = Field(
+        default=None,
+        ge=Decimal("0"),
+        max_digits=12,
+        decimal_places=2,
+        description="Optional inclusive maximum product price for catalog filtering.",
+    )
+
+    @model_validator(mode="after")
+    def validate_price_range(self) -> RecommendationContext:
+        """Reject an inverted price range instead of silently dropping a bound."""
+        if (
+            self.min_price is not None
+            and self.max_price is not None
+            and self.min_price > self.max_price
+        ):
+            raise ValueError("min_price must not be greater than max_price")
+        return self
 
     @field_validator("keywords")
     @classmethod

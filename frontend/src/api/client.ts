@@ -95,7 +95,13 @@ export const api = {
     user_id: string;
     scene: string;
     num_items: number;
-    context: { keywords: string[]; category?: string | null; demo_high_risk?: boolean };
+    context: {
+      keywords: string[];
+      category?: string | null;
+      demo_high_risk?: boolean;
+      min_price?: number | null;
+      max_price?: number | null;
+    };
   }) =>
     request<WorkflowResponse>("/api/v1/workflow/recommend", {
       method: "POST",

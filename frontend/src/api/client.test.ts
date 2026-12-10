@@ -30,13 +30,19 @@ describe("API client", () => {
       user_id: "u-demo-001",
       scene: "home",
       num_items: 2,
-      context: { keywords: ["python"], demo_high_risk: true },
+      context: {
+        keywords: ["python"],
+        demo_high_risk: true,
+        min_price: 40,
+        max_price: 100,
+      },
     });
     expect(spy).toHaveBeenCalledWith(
       "/api/v1/workflow/recommend",
       expect.objectContaining({ method: "POST" }),
     );
     expect(String(spy.mock.calls[0][1]?.body)).toContain("demo_high_risk");
+    expect(String(spy.mock.calls[0][1]?.body)).toContain('"min_price":40');
   });
 
   it.each([

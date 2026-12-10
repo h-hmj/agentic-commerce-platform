@@ -74,7 +74,7 @@ export function RequestForm({ form, loading, onChange, onSubmit, onClear }: Prop
           />
         </label>
       </div>
-      <p className="note">价格用于“无匹配时浏览目录”的兜底；推荐主流程暂不支持价格过滤。</p>
+      <p className="note">价格会同时用于主推荐的商品检索和空结果兜底。</p>
       <label>
         推荐数量
         <input

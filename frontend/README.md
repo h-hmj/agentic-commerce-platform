@@ -78,7 +78,6 @@ npm run preview
 
 ## 限制
 
-- 价格输入未接入 workflow 请求。
 - 没有登录、RBAC、真实支付/订单/物流。
 - 没有直接 MCP Client；只展示后端 MCP 元数据。
 - 审批/Trace 是内存状态。

@@ -24,6 +24,11 @@ import { TracePanel } from "../components/TracePanel";
 import { UserProfilePanel } from "../components/UserProfilePanel";
 import { WorkflowStatus } from "../components/WorkflowStatus";
 
+function parseOptionalPrice(value: string): number | null {
+  const parsed = Number(value);
+  return value.trim() && Number.isFinite(parsed) ? parsed : null;
+}
+
 const INITIAL_FORM: RequestForm = {
   user_id: "u-demo-001",
   query: "适合学习的 Python 书籍",
@@ -98,20 +103,18 @@ export function Dashboard() {
           keywords: form.query.trim() ? [form.query.trim()] : [],
           category: form.category.trim() || null,
           demo_high_risk: form.hitl_demo,
+          min_price: parseOptionalPrice(form.min_price),
+          max_price: parseOptionalPrice(form.max_price),
         },
       });
       await applyWorkflow(result);
       if (result.products.length === 0) {
-        const parsePrice = (value: string) => {
-          const parsed = Number(value);
-          return value.trim() && Number.isFinite(parsed) ? parsed : null;
-        };
         try {
           const catalog = await api.catalogSearch({
             query: "",
             category: form.category.trim() || null,
-            min_price: parsePrice(form.min_price),
-            max_price: parsePrice(form.max_price),
+            min_price: parseOptionalPrice(form.min_price),
+            max_price: parseOptionalPrice(form.max_price),
             limit: 4,
           });
           setFallbackProducts(catalog.products);
