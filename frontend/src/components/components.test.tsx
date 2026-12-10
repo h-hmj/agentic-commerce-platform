@@ -1,0 +1,187 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type {
+  ApprovalRequest,
+  McpInfo,
+  Product,
+  RiskAssessment,
+  TraceResponse,
+  WorkflowResponse,
+} from "../api/types";
+import { ApprovalPanel } from "./ApprovalPanel";
+import { McpPanel } from "./McpPanel";
+import { ProductList } from "./ProductList";
+import { RequestForm } from "./RequestForm";
+import { RiskPanel } from "./RiskPanel";
+import { TracePanel } from "./TracePanel";
+
+const product: Product = {
+  product_id: "p-001",
+  name: "Python 编程实战",
+  category: "books",
+  price: "89.00",
+  stock: 2,
+  tags: ["python"],
+};
+
+const workflow = {
+  request_id: "wf-1",
+  user_id: "u-demo-001",
+  status: "pending_approval",
+  workflow_status: "pending_approval",
+  products: [product],
+  explanations: {},
+  marketing_copies: [],
+  unavailable_products: [],
+  inventory_alerts: [],
+  risk_assessment: null,
+  approval_required: true,
+  approval_id: "apr-1",
+  approval_status: "pending",
+  agent_results: {},
+  errors: [],
+  warnings: [],
+  total_latency_ms: 1,
+  data_source: "in_memory_demo",
+  trace_ids: [],
+  degraded: true,
+  llm_provider: "mock",
+  messages: [],
+} as WorkflowResponse;
+
+const approval: ApprovalRequest = {
+  approval_id: "apr-1",
+  workflow_id: "wf-1",
+  request_type: "marketing_release",
+  target_id: "p-001",
+  reason: "demo risk",
+  risk_level: "high",
+  proposed_action: "publish_marketing_copy",
+  status: "pending",
+  created_at: "2026-01-01T00:00:00Z",
+  expires_at: "2026-01-01T00:30:00Z",
+};
+
+describe("frontend components", () => {
+  it("renders products only from supplied data", () => {
+    render(<ProductList products={[product]} explanations={{}} />);
+    expect(screen.getByText("Python 编程实战")).toBeInTheDocument();
+    expect(screen.getByText("低库存")).toBeInTheDocument();
+    expect(screen.getByText("p-001")).toBeInTheDocument();
+  });
+
+  it("renders empty product state", () => {
+    render(<ProductList products={[]} explanations={{}} />);
+    expect(screen.getByText(/空商品列表/)).toBeInTheDocument();
+  });
+
+  it("renders risk text and codes", () => {
+    const risk: RiskAssessment = {
+      level: "high",
+      risk_codes: ["approval_required"],
+      warnings: ["marketing_compliance_requires_approval"],
+      data_source: "in_memory_demo",
+      requires_approval: true,
+      approval_id: "apr-1",
+    };
+    render(<RiskPanel risk={risk} />);
+    expect(screen.getByText("高风险")).toBeInTheDocument();
+    expect(screen.getByText(/approval_required/)).toBeInTheDocument();
+  });
+
+  it("renders missing risk safely", () => {
+    render(<RiskPanel risk={null} />);
+    expect(screen.getByText(/没有返回 risk_assessment/)).toBeInTheDocument();
+  });
+
+  it("renders pending approval", () => {
+    render(
+      <ApprovalPanel
+        approval={approval}
+        workflow={workflow}
+        disabled={false}
+        onApproval={vi.fn()}
+        onWorkflow={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("HITL 人工审批")).toBeInTheDocument();
+    expect(screen.getByText(/等待人工审批/)).toBeInTheDocument();
+    expect(screen.getByText("批准并恢复")).toBeInTheDocument();
+  });
+
+  it("renders MCP tools and boundary note", () => {
+    const info: McpInfo = {
+      enabled: true,
+      transport: "stdio",
+      user_id: "u-demo-001",
+      note: "metadata only",
+      tools: [
+        {
+          name: "get_user_profile",
+          description: "profile",
+          input_schema: { type: "object" },
+          required_capabilities: ["profile:read"],
+          data_scope: "current_user",
+          read_only: true,
+        },
+      ],
+    };
+    render(<McpPanel info={info} />);
+    expect(screen.getByText("get_user_profile")).toBeInTheDocument();
+    expect(screen.getByText(/前端不直接执行 MCP/)).toBeInTheDocument();
+  });
+
+  it("redacts trace secrets and truncates summaries", () => {
+    const trace = {
+      trace_id: "t-1",
+      agent_name: "catalog_agent",
+      status: "success",
+      latency_ms: 1,
+      used_mock_llm: true,
+      used_real_llm: false,
+      data_source: "in_memory_demo",
+      warnings: [],
+      error_code: null,
+      retry_count: 0,
+      degraded: false,
+      security_risk: "none",
+      security_events: [],
+      events: [],
+      tool_calls: [
+        {
+          tool_name: "search_catalog",
+          status: "success",
+          latency_ms: 1,
+          arguments_summary: { api_key: "secret", prompt: "x".repeat(2000) },
+          output_summary: { token: "hidden" },
+        },
+      ],
+    } as unknown as TraceResponse;
+    render(<TracePanel traces={[trace]} />);
+    expect(screen.queryByText("secret")).not.toBeInTheDocument();
+    expect(screen.queryByText("hidden")).not.toBeInTheDocument();
+  });
+
+  it("disables submit while loading", () => {
+    const noop = vi.fn();
+    render(
+      <RequestForm
+        form={{
+          user_id: "u-demo-001",
+          query: "python",
+          category: "",
+          min_price: "",
+          max_price: "",
+          num_items: 2,
+          hitl_demo: false,
+        }}
+        loading
+        onChange={noop}
+        onSubmit={noop}
+        onClear={noop}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "请求中..." })).toBeDisabled();
+  });
+});

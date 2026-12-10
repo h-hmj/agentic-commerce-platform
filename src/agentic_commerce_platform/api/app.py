@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from agentic_commerce_platform.agents.demo import DemoAgent
 from agentic_commerce_platform.api.composition import (
@@ -74,6 +75,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         debug=False,
         lifespan=lifespan,
     )
+    if resolved_settings.cors_origin_list:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=resolved_settings.cors_origin_list,
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_headers=["Content-Type", "X-Request-ID"],
+        )
     application.state.settings = resolved_settings
 
     # Phase-one endpoint remains unchanged.

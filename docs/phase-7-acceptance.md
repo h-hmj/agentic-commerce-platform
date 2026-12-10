@@ -45,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\preflight.ps1
 ```
 
 ```text
-347 passed, 1 skipped, 1 warning in 17.40s
+335 passed, 1 skipped, 1 warning in 15.21s
 ```
 
 ```powershell
@@ -64,7 +64,7 @@ $env:RUN_REDIS_INTEGRATION = "1"
 ```
 
 ```text
-348 passed, 1 warning (with real Redis)
+336 passed, 1 warning (with real Redis)
 ```
 
 ## 3. Ruff
@@ -141,17 +141,19 @@ tests/integration/test_phase7_performance.py
 覆盖 health、顺序/并发 workflow、MCP 并发、TraceStore 并发、ApprovalStore 并发、
 慢 Tool 超时、benchmark 输出。
 
-## 7. Streamlit 前端
+## 7. React 前端
 
-阶段八新增 `frontend/streamlit_app.py`：
+阶段八新增 `frontend/`（React + TypeScript + Vite）：
 
 - 通过 HTTP 调用 FastAPI，不导入后端 Agent/Repository/数据库。
 - 普通推荐、画像、解释、风险、Trace、MCP 元数据。
 - HITL 使用 `context.demo_high_risk=true` 触发真实审批图，页面调用 approve/reject
   后调用 workflow resume。
-- API Client 使用 `trust_env=False`，避免桌面 HTTP 代理把本机 API 请求转发到代理。
-- 前端测试：15 passed。
-- 手工 AppTest：普通推荐、HITL pending、批准恢复、拒绝结束均通过。
+- Vite 开发代理 `/api` 和 `/health` 到 8012。
+- 后端 CORS 默认只允许 localhost/127.0.0.1:5173，不使用 `*`。
+- 前端测试：20 passed（Vitest + React Testing Library）。
+- 手工浏览器验收：普通推荐、HITL pending、批准恢复、拒绝结束。
+- 早期 Streamlit 前端已删除。
 
 MCP 展示使用新增只读 `GET /api/v1/mcp/info`，不执行 MCP 工具，不伪造 MCP 调用。
 

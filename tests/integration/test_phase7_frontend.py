@@ -22,6 +22,30 @@ def _settings() -> Settings:
     )
 
 
+def test_cors_allows_configured_react_origins_only() -> None:
+    """CORS is explicit and does not open arbitrary origins by default."""
+    app = create_app(_settings())
+    with TestClient(app) as client:
+        allowed = client.options(
+            "/api/v1/mcp/info",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        assert allowed.status_code == 200
+        assert allowed.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+        denied = client.options(
+            "/api/v1/mcp/info",
+            headers={
+                "Origin": "https://evil.example",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        assert denied.headers.get("access-control-allow-origin") is None
+
+
 def test_frontend_high_risk_flow_and_mcp_metadata() -> None:
     """The frontend's real workflow/HITL/MCP endpoints work end to end."""
     app = create_app(_settings())

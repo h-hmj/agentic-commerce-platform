@@ -47,6 +47,20 @@ py -3.12 -m venv .venv
 powershell -ExecutionPolicy Bypass -File .\scripts\setup_dev.ps1
 ```
 
+## 2.1 React 前端
+
+前端不再是 Streamlit，而是 React + TypeScript + Vite。安装 Node.js 20+ 后：
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+后端 CORS 默认允许 `http://localhost:5173` 和 `http://127.0.0.1:5173`，由
+`CORS_ORIGINS` 显式配置，不使用 `*`。Vite 开发代理默认把 `/api` 和 `/health`
+转发到 `http://127.0.0.1:8012`。
+
 ## 3. 为什么“裸 `.venv` + 一条命令”会失败
 
 `--no-build-isolation` 的含义是“不要为构建创建隔离环境”，因此 pip 不会替项目下载

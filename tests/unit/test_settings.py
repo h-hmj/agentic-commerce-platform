@@ -49,6 +49,7 @@ def test_development_defaults_require_no_external_configuration(
     assert settings.trace_max_items == 500
     assert settings.evaluation_enabled is True
     assert settings.evaluation_dataset_path == "tests/fixtures/evaluation_cases.json"
+    assert settings.cors_origins == "http://localhost:5173,http://127.0.0.1:5173"
     assert settings.mcp_enabled is False
     assert settings.mcp_transport == "stdio"
     assert settings.mcp_host == "127.0.0.1"
@@ -176,6 +177,8 @@ def test_dotenv_file_is_supported(
         ({"mcp_transport": "websocket"}, "mcp_transport"),
         ({"approval_ttl_seconds": 1}, "approval_ttl_seconds"),
         ({"approval_store_type": "redis"}, "approval_store_type"),
+        ({"cors_origins": "*"}, "cors_origins"),
+        ({"cors_origins": " , "}, "cors_origins"),
     ],
 )
 def test_invalid_settings_are_rejected(

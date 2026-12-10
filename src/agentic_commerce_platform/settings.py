@@ -263,6 +263,13 @@ class Settings(BaseSettings):
         description="Attach structured risk assessment to workflow results.",
     )
 
+    cors_origins: str = Field(
+        default="http://localhost:5173,http://127.0.0.1:5173",
+        min_length=1,
+        max_length=1000,
+        description="Comma-separated frontend origins allowed by CORS; wildcards are rejected.",
+    )
+
     # Phase-four persistence, memory, and retrieval configuration.
     database_url: str = Field(
         default="sqlite:///./data/agentic_commerce.db",
@@ -395,6 +402,17 @@ class Settings(BaseSettings):
             return value.strip().lower()
         return value
 
+    @field_validator("cors_origins")
+    @classmethod
+    def validate_cors_origins(cls, value: str) -> str:
+        """Normalize an explicit origin allowlist and reject wildcards."""
+        origins = [item.strip().rstrip("/") for item in value.split(",") if item.strip()]
+        if not origins:
+            raise ValueError("cors_origins must contain at least one origin")
+        if any("*" in origin for origin in origins):
+            raise ValueError("cors_origins must not contain wildcards")
+        return ",".join(dict.fromkeys(origins))
+
     @field_validator("llm_provider")
     @classmethod
     def validate_llm_provider(cls, value: str) -> str:
@@ -415,6 +433,11 @@ class Settings(BaseSettings):
             stripped = value.strip()
             return stripped or None
         return value
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        """Return the validated CORS origins for middleware wiring."""
+        return [item for item in self.cors_origins.split(",") if item]
 
     @model_validator(mode="after")
     def validate_environment_consistency(self) -> Settings:

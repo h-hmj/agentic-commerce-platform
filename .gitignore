@@ -6,6 +6,9 @@
 venv/
 env/
 wheelhouse/
+frontend/node_modules/
+frontend/.npm-cache/
+*.tsbuildinfo
 
 # Python bytecode and packaging artifacts
 __pycache__/

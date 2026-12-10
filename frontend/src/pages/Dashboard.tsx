@@ -1,0 +1,186 @@
+import { useState } from "react";
+import { api, ApiError, apiBaseLabel } from "../api/client";
+import type {
+  ApprovalRequest,
+  HealthResponse,
+  McpInfo,
+  RequestForm,
+  TraceResponse,
+  UserProfile,
+  WorkflowResponse,
+} from "../api/types";
+import { ApprovalPanel } from "../components/ApprovalPanel";
+import { ErrorAlert } from "../components/ErrorAlert";
+import { ExplanationPanel } from "../components/ExplanationPanel";
+import { HealthPanel } from "../components/HealthPanel";
+import { McpPanel } from "../components/McpPanel";
+import { ProductList } from "../components/ProductList";
+import { RequestForm as RequestFormView } from "../components/RequestForm";
+import { RiskPanel } from "../components/RiskPanel";
+import { TracePanel } from "../components/TracePanel";
+import { UserProfilePanel } from "../components/UserProfilePanel";
+import { WorkflowStatus } from "../components/WorkflowStatus";
+
+const INITIAL_FORM: RequestForm = {
+  user_id: "u-demo-001",
+  query: "适合学习的 Python 书籍",
+  category: "",
+  min_price: "",
+  max_price: "",
+  num_items: 3,
+  hitl_demo: false,
+};
+
+export function Dashboard() {
+  const [form, setForm] = useState<RequestForm>(INITIAL_FORM);
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [workflow, setWorkflow] = useState<WorkflowResponse | null>(null);
+  const [traces, setTraces] = useState<TraceResponse[]>([]);
+  const [approval, setApproval] = useState<ApprovalRequest | null>(null);
+  const [mcpInfo, setMcpInfo] = useState<McpInfo | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+
+  const loadTraces = async (result: WorkflowResponse) => {
+    const settled = await Promise.allSettled(
+      result.trace_ids.map((traceId) => api.trace(traceId)),
+    );
+    setTraces(
+      settled
+        .filter((item): item is PromiseFulfilledResult<TraceResponse> => item.status === "fulfilled")
+        .map((item) => item.value),
+    );
+  };
+
+  const applyWorkflow = async (result: WorkflowResponse) => {
+    setWorkflow(result);
+    await loadTraces(result);
+    if (result.approval_id) {
+      try {
+        setApproval(await api.approval(result.approval_id));
+      } catch (nextError) {
+        setError(nextError as ApiError);
+      }
+    } else {
+      setApproval(null);
+    }
+  };
+
+  const recommend = async () => {
+    if (loading) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const currentHealth = await api.health();
+      setHealth(currentHealth);
+      try {
+        setProfile(await api.profile(form.user_id));
+      } catch (profileError) {
+        setProfile(null);
+        setError(profileError as ApiError);
+      }
+      try {
+        setMcpInfo(await api.mcpInfo());
+      } catch {
+        setMcpInfo(null);
+      }
+      const result = await api.recommend({
+        user_id: form.user_id,
+        scene: "home",
+        num_items: Math.max(1, Math.min(10, form.num_items)),
+        context: {
+          keywords: form.query.trim() ? [form.query.trim()] : [],
+          category: form.category.trim() || null,
+          demo_high_risk: form.hitl_demo,
+        },
+      });
+      await applyWorkflow(result);
+    } catch (nextError) {
+      setError(nextError as ApiError);
+      setWorkflow(null);
+      setApproval(null);
+      setTraces([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const clear = () => {
+    setForm(INITIAL_FORM);
+    setHealth(null);
+    setProfile(null);
+    setWorkflow(null);
+    setTraces([]);
+    setApproval(null);
+    setMcpInfo(null);
+    setError(null);
+  };
+
+  const onApproval = (value: ApprovalRequest) => setApproval(value);
+  const onWorkflow = (value: WorkflowResponse) => void applyWorkflow(value);
+  const onError = (value: ApiError) => setError(value);
+
+  return (
+    <div className="dashboard">
+      <header className="topbar">
+        <div>
+          <p className="eyebrow">MULTI-AGENT COMMERCE CONTROL PLANE</p>
+          <h1>Agentic Commerce Platform</h1>
+          <p className="subtitle">FastAPI backend · React dashboard · Mock/offline demo</p>
+        </div>
+        <div className="topbar-status">
+          <span className="pill">API {health?.status ?? "unknown"}</span>
+          <span className="pill">{health?.llm_provider ?? "mock"} LLM</span>
+          <span className="pill">MCP {health?.mcp_enabled ? "on" : "off"}</span>
+          <span className="pill">HITL {health?.hitl_enabled ? "on" : "off"}</span>
+        </div>
+      </header>
+
+      <div className="layout">
+        <aside className="sidebar">
+          <RequestFormView
+            form={form}
+            loading={loading}
+            onChange={setForm}
+            onSubmit={recommend}
+            onClear={clear}
+          />
+          <div className="panel side-note">
+            <h3>连接</h3>
+            <code>{apiBaseLabel}</code>
+            <p className="note">前端只通过 HTTP 调用后端；不访问 Agent、Repository 或数据库。</p>
+          </div>
+        </aside>
+
+        <main className="content">
+          <ErrorAlert error={error} />
+          {loading && <div className="alert alert-warn">正在请求工作流，请稍候...</div>}
+          <HealthPanel health={health} />
+          <UserProfilePanel profile={profile} />
+          <WorkflowStatus workflow={workflow} />
+          {workflow && (
+            <>
+              <ProductList products={workflow.products} explanations={workflow.explanations} />
+              <ExplanationPanel explanations={workflow.explanations} />
+              <RiskPanel risk={workflow.risk_assessment} />
+              <ApprovalPanel
+                approval={approval}
+                workflow={workflow}
+                disabled={loading}
+                onApproval={onApproval}
+                onWorkflow={onWorkflow}
+                onError={onError}
+              />
+              <TracePanel traces={traces} />
+            </>
+          )}
+          <McpPanel info={mcpInfo} />
+          <footer className="footer-note">
+            演示控制台，不是生产级电商后台；无真实支付、订单、物流、登录或 RBAC。
+          </footer>
+        </main>
+      </div>
+    </div>
+  );
+}

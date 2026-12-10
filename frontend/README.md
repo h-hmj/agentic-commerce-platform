@@ -1,25 +1,24 @@
-# Streamlit 演示前端
+# React 演示前端
 
-这是 `agentic-commerce-platform` 的轻量演示前端，不是生产电商后台。
+React + TypeScript + Vite 的 Agentic Commerce Platform 控制台。
+
+> 早期演示前端使用 Streamlit，当前已迁移到 React + TypeScript + Vite。
 
 ## 边界
 
 - 只通过 HTTP 调用 FastAPI。
-- 不导入后端 Agent、Repository、数据库、ToolExecutor 或 LLM。
+- 不 import Python Agent、Repository、数据库、ToolExecutor 或 LLM。
 - 不复制商品/库存/画像数据。
-- 不实现真实支付、订单、物流、登录或生产权限。
-- 默认 Mock LLM、演示数据、无真实 API Key。
-- Trace/MCP 信息来自后端，不由前端伪造。
+- 不实现真实支付、订单、物流、登录或生产 RBAC。
+- 默认 Mock，不需要真实 API Key。
+- MCP 工具信息来自后端 `/api/v1/mcp/info`；前端不伪造 MCP 调用。
 
 ## 安装
 
-在后端依赖基础上安装 frontend extra：
-
 ```powershell
-.\.venv\Scripts\python.exe -m pip install --no-build-isolation -e ".[dev,frontend]"
+cd frontend
+npm install
 ```
-
-如果当前环境已经安装 Streamlit，也可以直接使用已有环境。
 
 ## 启动
 
@@ -33,75 +32,53 @@
 终端 2：
 
 ```powershell
-.\.venv\Scripts\python.exe -m streamlit run frontend/streamlit_app.py `
-  --server.port 8501
+cd frontend
+npm run dev
 ```
 
-浏览器：
-
-```text
-http://127.0.0.1:8501
-```
+访问 `http://localhost:5173`。
 
 ## 配置
 
-侧边栏可以修改 API Base URL；环境变量默认值：
+Vite 开发代理默认：
+
+```text
+/api    -> http://127.0.0.1:8012
+/health -> http://127.0.0.1:8012
+```
+
+`frontend/.env.example`：
 
 ```env
-FRONTEND_API_BASE_URL=http://127.0.0.1:8012
-FRONTEND_TIMEOUT_SECONDS=30
-FRONTEND_DEBUG=false
+VITE_API_BASE_URL=
+VITE_API_TIMEOUT_MS=30000
+VITE_DEV_API_TARGET=http://127.0.0.1:8012
 ```
 
-不要在浏览器/Streamlit 状态中保存 API Key。前端不读取或展示凭证。
+`VITE_API_BASE_URL` 留空使用 Vite 代理；单独部署时设为 FastAPI origin。
+后端 `.env` 的 `CORS_ORIGINS` 必须包含前端 origin，不能使用 `*`。
 
-## 演示场景
-
-### 普通推荐
-
-1. user_id = `u-demo-001`
-2. 购物需求 = `适合学习的 Python 书籍`
-3. 点击“开始推荐”
-4. 查看工作流、商品、规则解释、风险、Trace、MCP 信息
-
-### HITL 批准/拒绝
-
-1. 打开“HITL 演示：强制高风险营销文案”
-2. 点击“开始推荐”
-3. 后端进入 `pending_approval`
-4. 点击“批准并恢复”或“拒绝并结束”
-5. 前端调用 approve/reject，再调用 workflow resume
-6. 查看最终状态和新增 Trace
-
-这个复选框只发送 `demo_high_risk=true`，触发后端真实的审批图/interrupt；
-它不是真实广告发布。
-
-### MCP 信息
-
-页面调用 `GET /api/v1/mcp/info` 展示后端 ToolRegistry 中的三个工具和 Schema。
-页面不直接执行 MCP；MCP 由独立 FastMCP Server 执行。MCP stdio 不在本页面伪造调用。
-
-### 故障/降级
-
-- API 未启动：显示连接错误，不显示推荐成功。
-- 422/403/404/409/500：显示状态码和错误码。
-- `partial_success`/`failed`/`degraded`：显示 warning、errors、data_source。
-- 空商品：显示空列表提示。
-- Trace 404：单条 trace 警告，不伪造。
-- 长文本会截断；敏感 key 会 redact。
-
-## 测试
+## 命令
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests/frontend -q
+npm run lint
+npm run test
+npm run build
+npm run preview
 ```
 
-测试覆盖 API Client、超时、连接失败、HTTP 错误、审批/恢复调用、Trace、脱敏和截断。
+## 演示
+
+1. 普通推荐：`u-demo-001`、`适合学习的 Python 书籍`。
+2. 高风险 HITL：打开 HITL 演示开关，批准/拒绝后调用 resume。
+3. Trace：展开 agent trace 和 tool_call。
+4. MCP：查看后端返回的三个工具和 Schema。
+5. 故障：关闭后端后点击推荐，应显示连接错误，不显示成功。
 
 ## 限制
 
-- 没有登录/权限系统。
-- 没有真实支付、订单、物流。
-- 没有持久化审批或 Trace 管理。
-- 价格输入当前不会传给 workflow API，因为后端 workflow 请求契约不包含价格过滤。
-- 页面不是生产级后台，也不代表生产级安全和可观测性平台。
+- 价格输入未接入 workflow 请求。
+- 没有登录、RBAC、真实支付/订单/物流。
+- 没有直接 MCP Client；只展示后端 MCP 元数据。
+- 审批/Trace 是内存状态。
+- 演示前端，不是生产后台。

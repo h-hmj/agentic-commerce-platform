@@ -10,7 +10,7 @@
 - **阶段五：Agent 安全、可靠性、自动评估与工程化**
 - **阶段六：MCP 服务化、人机协同与可解释推荐**
 - **阶段七：最终工程化、演示系统与项目交付**
-- **阶段八：轻量级 Streamlit 演示前端**
+- **阶段八：React + TypeScript + Vite 演示前端**
 
 阶段三通过 **真实编译的 LangGraph StateGraph** 将五个专业 Agent 串成可执行流程，
 并由 `SupervisorOrchestrator` 负责依赖注入、执行、错误降级和响应聚合。阶段四在
@@ -129,9 +129,10 @@ Trace 增强、离线评估和 Dockerfile。阶段六增加官方 MCP SDK 实现
   - 最终架构图、Mermaid 流程图、API/MCP/HITL/安装/验收文档。
   - 轻量性能、并发、超时和失败预算 smoke check。
 - 阶段八：
-  - Streamlit 演示前端 `frontend/streamlit_app.py`。
+  - React + TypeScript + Vite 演示前端 `frontend/`。
   - 通过 HTTP API 展示推荐、解释、风险、Trace、MCP 元数据和 HITL。
   - 普通推荐、审批批准/拒绝、错误/降级、空结果和截断展示。
+  - 早期 Streamlit 前端已删除，不再作为最终前端。
 - 阶段一 skeleton API 继续兼容。
 - 全部测试通过；具体数量见 [阶段七验收](docs/phase-7-acceptance.md)。
 
@@ -794,6 +795,7 @@ Copy-Item .env.example .env
 | `TRACE_MAX_ITEMS` | `500` | 内存 Trace 上限 |
 | `EVALUATION_ENABLED` | `true` | 离线评估能力开关 |
 | `EVALUATION_DATASET_PATH` | `tests/fixtures/evaluation_cases.json` | 默认评估数据 |
+| `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | React 开发 origin；禁止 `*` |
 | `MCP_ENABLED` | `false` | 是否启用独立 MCP Server；默认关闭 |
 | `MCP_TRANSPORT` | `stdio` | `stdio` 或 `streamable-http` |
 | `MCP_HOST` / `MCP_PORT` | `127.0.0.1` / `8020` | MCP HTTP 地址 |
@@ -863,14 +865,15 @@ tests/regression/test_phase1_phase2_compatibility.py
   - `tests/integration/test_phase7_demo.py`
   - `tests/integration/test_phase7_safety.py`
 - 阶段八：
-  - `tests/frontend/test_api_client.py`
-  - `tests/integration/test_phase7_frontend.py`
+  - `tests/integration/test_phase7_frontend.py`（后端契约与 CORS）
+  - `frontend/src/api/client.test.ts`（Vitest）
+  - `frontend/src/components/components.test.tsx`（Vitest）
   - `tests/integration/test_phase6_hitl.py`（demo_high_risk 前端演示开关）
 
 当前实际结果：
 
 ```text
-347 passed, 1 skipped, 1 warning
+335 passed, 1 skipped, 1 warning
 ```
 
 唯一 warning 是第三方 FastAPI/Starlette TestClient 对 httpx 的弃用提示，不是项目
@@ -881,7 +884,7 @@ tests/regression/test_phase1_phase2_compatibility.py
 ```powershell
 $env:RUN_REDIS_INTEGRATION = "1"
 .\.venv\Scripts\python.exe -m pytest -q
-# 348 passed, 1 warning
+# 336 passed, 1 warning
 ```
 
 真实 LLM 测试不需要 API Key：新增测试使用 `httpx.MockTransport` 验证 HTTP 协议、
@@ -981,24 +984,32 @@ HITL 开启时为独立变体：`marketing → approval_gate → aggregate`。�
 输出 health、顺序/并发 workflow、MCP 并发、TraceStore 并发、ApprovalStore 并发。
 这是本机 smoke benchmark，**不是生产 SLA**。
 
-### Streamlit 演示前端
+### React + Vite 演示前端
 
 ```powershell
-# 安装 frontend extra
-.\.venv\Scripts\python.exe -m pip install --no-build-isolation -e ".[dev,frontend]"
-
 # 终端 1：后端
 .\.venv\Scripts\python.exe -m uvicorn agentic_commerce_platform.api.app:app `
   --host 127.0.0.1 --port 8012
 
 # 终端 2：前端
-.\.venv\Scripts\python.exe -m streamlit run frontend/streamlit_app.py `
-  --server.port 8501
+cd frontend
+npm install
+npm run dev
 ```
 
-访问 `http://127.0.0.1:8501`。前端只通过 HTTP API 调用后端，不导入
-Agent/Repository/数据库，不复制商品数据；HITL 演示使用后端真实审批和 resume，
-MCP 工具信息来自后端 `GET /api/v1/mcp/info`，不伪造 MCP 调用。
+访问 `http://localhost:5173`。Vite 开发代理把 `/api` 和 `/health` 转发到 8012。
+前端只通过 HTTP API 调用后端，不导入 Agent/Repository/数据库，不复制商品数据；
+HITL 演示使用后端真实审批和 resume，MCP 工具信息来自后端
+`GET /api/v1/mcp/info`，不伪造 MCP 调用。
+
+前端验收：
+
+```powershell
+cd frontend
+npm run lint
+npm run test
+npm run build
+```
 
 详见 [前端文档](docs/frontend.md) 和 [frontend/README.md](frontend/README.md)。
 
@@ -1008,7 +1019,7 @@ MCP 工具信息来自后端 `GET /api/v1/mcp/info`，不伪造 MCP 调用。
 - [阶段七架构](docs/phase-7-architecture.md)
 - [阶段七验收](docs/phase-7-acceptance.md)
 - [API](docs/api.md)
-- [Streamlit 前端](docs/frontend.md)
+- [React 前端](docs/frontend.md)
 - [frontend/README](frontend/README.md)
 - [MCP](docs/mcp.md)
 - [HITL](docs/hitl.md)
