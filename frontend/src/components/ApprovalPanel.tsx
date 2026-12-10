@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, type ApiError } from "../api/client";
 import type { ApprovalRequest, WorkflowResponse } from "../api/types";
+import { actionLabel, riskLabel, statusLabel } from "../format";
 import { Badge } from "./Badge";
 
 interface Props {
@@ -59,20 +60,20 @@ export function ApprovalPanel({ approval, workflow, disabled, onApproval, onWork
   return (
     <section className="panel approval-panel">
       <div className="panel-heading">
-        <h2>HITL 人工审批</h2>
+        <h2>人工审批</h2>
         <Badge tone={approval?.status === "pending" ? "warn" : "neutral"}>
-          {approval?.status ?? workflow?.approval_status}
+          {statusLabel(approval?.status ?? workflow?.approval_status)}
         </Badge>
       </div>
-      <p className="alert alert-warn">工作流等待人工审批；HTTP 请求没有被阻塞。</p>
+      <p className="alert alert-warn">工作流正在等待人工审核；页面不会一直转圈等待。</p>
       {approval && (
         <div className="stat-grid">
-          <div><span>approval_id</span><strong>{approval.approval_id}</strong></div>
-          <div><span>workflow_id</span><strong>{approval.workflow_id}</strong></div>
-          <div><span>risk_level</span><strong>{approval.risk_level}</strong></div>
-          <div><span>reason</span><strong>{approval.reason}</strong></div>
-          <div><span>proposed_action</span><strong>{approval.proposed_action}</strong></div>
-          <div><span>expires_at</span><strong>{approval.expires_at}</strong></div>
+          <div><span>审批编号</span><strong>{approval.approval_id}</strong></div>
+          <div><span>工作流编号</span><strong>{approval.workflow_id}</strong></div>
+          <div><span>风险等级</span><strong>{riskLabel(approval.risk_level)}</strong></div>
+          <div><span>审批原因</span><strong>{approval.reason}</strong></div>
+          <div><span>系统建议操作</span><strong>{actionLabel(approval.proposed_action)}</strong></div>
+          <div><span>过期时间</span><strong>{approval.expires_at}</strong></div>
         </div>
       )}
       <label>
@@ -89,7 +90,7 @@ export function ApprovalPanel({ approval, workflow, disabled, onApproval, onWork
         <button disabled={busy || disabled} onClick={refresh}>查询审批状态</button>
         <button disabled={busy || disabled} onClick={resume}>恢复工作流</button>
       </div>
-      <p className="note">审批状态由后端 ApprovalStore 控制；前端不能直接修改或伪造批准。</p>
+      <p className="note">审批状态由后端审批记录控制；前端不能直接修改或伪造批准。</p>
     </section>
   );
 }

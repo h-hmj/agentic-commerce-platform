@@ -22,10 +22,10 @@ export function RequestForm({ form, loading, onChange, onSubmit, onClear }: Prop
     <form className="request-form" onSubmit={submit}>
       <div className="panel-heading">
         <h2>推荐请求</h2>
-        <span className="note">Mock / offline</span>
+        <span className="note">支持 Mock 离线</span>
       </div>
       <label>
-        user_id
+        用户编号（user_id）
         <input
           value={form.user_id}
           onChange={(event) => update("user_id", event.target.value)}
@@ -41,16 +41,16 @@ export function RequestForm({ form, loading, onChange, onSubmit, onClear }: Prop
         />
       </label>
       <label>
-        category（可选）
+        商品类目（可选）
         <input
           value={form.category}
           onChange={(event) => update("category", event.target.value)}
-          placeholder="books / electronics"
+          placeholder="例如：books、electronics"
         />
       </label>
       <div className="split-fields">
         <label>
-          min_price
+          最低价格
           <input
             type="number"
             min="0"
@@ -59,7 +59,7 @@ export function RequestForm({ form, loading, onChange, onSubmit, onClear }: Prop
           />
         </label>
         <label>
-          max_price
+          最高价格
           <input
             type="number"
             min="0"
@@ -68,9 +68,9 @@ export function RequestForm({ form, loading, onChange, onSubmit, onClear }: Prop
           />
         </label>
       </div>
-      <p className="note">价格输入当前仅展示；workflow API 契约不包含价格过滤字段。</p>
+      <p className="note">价格输入当前仅展示；后端推荐接口暂不支持价格过滤。</p>
       <label>
-        num_items
+        推荐数量
         <input
           type="number"
           min={1}
@@ -85,7 +85,7 @@ export function RequestForm({ form, loading, onChange, onSubmit, onClear }: Prop
           checked={form.hitl_demo}
           onChange={(event) => update("hitl_demo", event.target.checked)}
         />
-        HITL 演示：强制高风险营销文案
+        人工审批演示：强制生成高风险营销文案
       </label>
       <div className="button-row">
         <button type="submit" className="primary" disabled={loading}>

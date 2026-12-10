@@ -36,6 +36,76 @@ export function money(value: string | number): string {
   return `¥${value}`;
 }
 
+export function statusLabel(status: string | undefined): string {
+  return (
+    {
+      success: "成功",
+      partial_success: "部分成功",
+      failed: "失败",
+      pending_approval: "等待审批",
+      pending: "待处理",
+      approved: "已批准",
+      rejected: "已拒绝",
+      expired: "已过期",
+      cancelled: "已取消",
+      degraded: "已降级",
+      healthy: "正常",
+      unhealthy: "异常",
+      unknown: "未知",
+      not_required: "无需审批",
+    }[status ?? ""] ?? status ?? "未知"
+  );
+}
+
+export function agentLabel(agent: string | undefined): string {
+  return (
+    {
+      supervisor: "总调度",
+      catalog_agent: "商品检索",
+      user_profile_agent: "用户画像",
+      recommendation_agent: "推荐排序",
+      inventory_agent: "库存检查",
+      marketing_agent: "营销文案",
+    }[agent ?? ""] ?? agent ?? "未知环节"
+  );
+}
+
+export function sourceLabel(source: string | null | undefined): string {
+  return (
+    {
+      in_memory_demo: "内存演示数据",
+      sqlite: "SQLite 数据库",
+      database: "数据库",
+      redis: "Redis 缓存",
+      tool: "工具调用",
+      rule: "规则引擎",
+      rule_based: "规则引擎",
+      llm: "大模型",
+      mock: "Mock 模拟",
+      tool_registry: "工具注册表",
+      none: "无",
+    }[source ?? ""] ?? source ?? "-"
+  );
+}
+
+export function transportLabel(transport: string | undefined): string {
+  return (
+    {
+      stdio: "标准输入输出（stdio）",
+      "streamable-http": "HTTP 流式传输（streamable-http）",
+    }[transport ?? ""] ?? transport ?? "-"
+  );
+}
+
+export function actionLabel(action: string | undefined): string {
+  return (
+    {
+      publish_marketing_copy: "发布营销文案",
+      marketing_release: "发布营销内容",
+    }[action ?? ""] ?? action ?? "-"
+  );
+}
+
 export function riskLabel(level: string | undefined): string {
   return (
     {

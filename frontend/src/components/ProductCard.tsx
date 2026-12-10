@@ -1,5 +1,5 @@
 import type { Product, ProductExplanation } from "../api/types";
-import { money } from "../format";
+import { money, sourceLabel } from "../format";
 
 export function ProductCard({
   product,
@@ -14,7 +14,7 @@ export function ProductCard({
       <div className="product-card-head">
         <div>
           <h3>{product.name}</h3>
-          <code>{product.product_id}</code>
+          <code>商品编号：{product.product_id}</code>
         </div>
         <strong>{money(product.price)}</strong>
       </div>
@@ -36,8 +36,8 @@ export function ProductCard({
           <p>{explanation.price_reason}</p>
           <p>{explanation.inventory_reason}</p>
           <p className="note">
-            source: {explanation.retrieval_source ?? "-"} · {explanation.rule_version} ·{" "}
-            {explanation.explanation_source}
+            检索来源：{sourceLabel(explanation.retrieval_source)} · 规则版本：{explanation.rule_version} ·
+            解释来源：{sourceLabel(explanation.explanation_source)}
           </p>
         </div>
       )}

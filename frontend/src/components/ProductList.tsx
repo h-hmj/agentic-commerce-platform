@@ -12,7 +12,7 @@ export function ProductList({
     <section className="panel">
       <div className="panel-heading">
         <h2>推荐商品</h2>
-        <span className="note">{products.length} items</span>
+        <span className="note">共 {products.length} 件</span>
       </div>
       {products.length === 0 ? (
         <div className="alert alert-warn">后端返回空商品列表；这不是推荐成功。</div>

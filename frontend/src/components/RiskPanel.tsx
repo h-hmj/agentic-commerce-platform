@@ -1,5 +1,5 @@
 import type { RiskAssessment } from "../api/types";
-import { riskLabel } from "../format";
+import { riskLabel, sourceLabel } from "../format";
 
 export function RiskPanel({ risk }: { risk?: RiskAssessment | null }) {
   if (!risk) {
@@ -13,13 +13,13 @@ export function RiskPanel({ risk }: { risk?: RiskAssessment | null }) {
         <strong>{riskLabel(risk.level)}</strong>
       </div>
       <div className="stat-grid">
-        <div><span>level</span><strong>{risk.level}</strong></div>
-        <div><span>requires_approval</span><strong>{risk.requires_approval ? "是" : "否"}</strong></div>
-        <div><span>data_source</span><strong>{risk.data_source}</strong></div>
-        <div><span>approval_id</span><strong>{risk.approval_id ?? "-"}</strong></div>
+        <div><span>风险等级</span><strong>{riskLabel(risk.level)}</strong></div>
+        <div><span>是否需要审批</span><strong>{risk.requires_approval ? "是" : "否"}</strong></div>
+        <div><span>数据来源</span><strong>{sourceLabel(risk.data_source)}</strong></div>
+        <div><span>审批编号</span><strong>{risk.approval_id ?? "-"}</strong></div>
       </div>
-      <p>risk_codes: {risk.risk_codes.join(", ") || "-"}</p>
-      {risk.warnings.length > 0 && <p className="warn-text">{risk.warnings.join(", ")}</p>}
+      <p>风险代码：{risk.risk_codes.join("，") || "-"}</p>
+      {risk.warnings.length > 0 && <p className="warn-text">提示：{risk.warnings.join("，")}</p>}
       <p className="note">规则型风险提示，不是专业风控模型。</p>
     </section>
   );

@@ -9,6 +9,7 @@ import type {
   UserProfile,
   WorkflowResponse,
 } from "../api/types";
+import { statusLabel } from "../format";
 import { ApprovalPanel } from "../components/ApprovalPanel";
 import { ErrorAlert } from "../components/ErrorAlert";
 import { ExplanationPanel } from "../components/ExplanationPanel";
@@ -125,15 +126,15 @@ export function Dashboard() {
     <div className="dashboard">
       <header className="topbar">
         <div>
-          <p className="eyebrow">MULTI-AGENT COMMERCE CONTROL PLANE</p>
+          <p className="eyebrow">多智能体电商演示控制台</p>
           <h1>Agentic Commerce Platform</h1>
-          <p className="subtitle">FastAPI backend · React dashboard · Mock/offline demo</p>
+          <p className="subtitle">FastAPI 后端 · React 前端 · 支持 Mock 离线模式</p>
         </div>
         <div className="topbar-status">
-          <span className="pill">API {health?.status ?? "unknown"}</span>
-          <span className="pill">{health?.llm_provider ?? "mock"} LLM</span>
-          <span className="pill">MCP {health?.mcp_enabled ? "on" : "off"}</span>
-          <span className="pill">HITL {health?.hitl_enabled ? "on" : "off"}</span>
+          <span className="pill">接口：{statusLabel(health?.status ?? "unknown")}</span>
+          <span className="pill">大模型：{health?.llm_provider ?? "未连接"}</span>
+          <span className="pill">MCP：{health?.mcp_enabled ? "已开启" : "未开启"}</span>
+          <span className="pill">人工审批：{health?.hitl_enabled ? "已开启" : "未开启"}</span>
         </div>
       </header>
 
@@ -149,7 +150,7 @@ export function Dashboard() {
           <div className="panel side-note">
             <h3>连接</h3>
             <code>{apiBaseLabel}</code>
-            <p className="note">前端只通过 HTTP 调用后端；不访问 Agent、Repository 或数据库。</p>
+            <p className="note">前端只通过 HTTP 调用后端；不直接访问智能体、数据仓库或数据库。</p>
           </div>
         </aside>
 
@@ -177,7 +178,7 @@ export function Dashboard() {
           )}
           <McpPanel info={mcpInfo} />
           <footer className="footer-note">
-            演示控制台，不是生产级电商后台；无真实支付、订单、物流、登录或 RBAC。
+            演示控制台，不是生产级电商后台；无真实支付、订单、物流、登录或权限控制。
           </footer>
         </main>
       </div>

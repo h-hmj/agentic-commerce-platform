@@ -67,7 +67,7 @@ describe("frontend components", () => {
     render(<ProductList products={[product]} explanations={{}} />);
     expect(screen.getByText("Python 编程实战")).toBeInTheDocument();
     expect(screen.getByText("低库存")).toBeInTheDocument();
-    expect(screen.getByText("p-001")).toBeInTheDocument();
+    expect(screen.getByText(/p-001/)).toBeInTheDocument();
   });
 
   it("renders empty product state", () => {
@@ -85,7 +85,7 @@ describe("frontend components", () => {
       approval_id: "apr-1",
     };
     render(<RiskPanel risk={risk} />);
-    expect(screen.getByText("高风险")).toBeInTheDocument();
+    expect(screen.getAllByText("高风险").length).toBeGreaterThan(0);
     expect(screen.getByText(/approval_required/)).toBeInTheDocument();
   });
 
@@ -105,8 +105,8 @@ describe("frontend components", () => {
         onError={vi.fn()}
       />,
     );
-    expect(screen.getByText("HITL 人工审批")).toBeInTheDocument();
-    expect(screen.getByText(/等待人工审批/)).toBeInTheDocument();
+    expect(screen.getByText("人工审批")).toBeInTheDocument();
+    expect(screen.getByText(/等待人工审核/)).toBeInTheDocument();
     expect(screen.getByText("批准并恢复")).toBeInTheDocument();
   });
 
