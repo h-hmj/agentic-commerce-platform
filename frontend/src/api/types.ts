@@ -187,6 +187,16 @@ export interface ApprovalRequest {
   decision_reason?: string | null;
 }
 
+export interface CatalogSearchResponse {
+  products: Product[];
+  matched_count: number;
+  query: string;
+  source: string;
+  retrieval_source?: string | null;
+  warnings: string[];
+  degraded: boolean;
+}
+
 export interface McpToolInfo {
   name: string;
   description: string;

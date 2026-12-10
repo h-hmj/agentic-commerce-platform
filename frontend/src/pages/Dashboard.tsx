@@ -4,6 +4,7 @@ import type {
   ApprovalRequest,
   HealthResponse,
   McpInfo,
+  Product,
   RequestForm,
   TraceResponse,
   UserProfile,
@@ -11,6 +12,7 @@ import type {
 } from "../api/types";
 import { providerLabel, statusLabel } from "../format";
 import { ApprovalPanel } from "../components/ApprovalPanel";
+import { CatalogFallbackPanel } from "../components/CatalogFallbackPanel";
 import { ErrorAlert } from "../components/ErrorAlert";
 import { ExplanationPanel } from "../components/ExplanationPanel";
 import { HealthPanel } from "../components/HealthPanel";
@@ -37,6 +39,7 @@ export function Dashboard() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [workflow, setWorkflow] = useState<WorkflowResponse | null>(null);
+  const [fallbackProducts, setFallbackProducts] = useState<Product[]>([]);
   const [traces, setTraces] = useState<TraceResponse[]>([]);
   const [approval, setApproval] = useState<ApprovalRequest | null>(null);
   const [mcpInfo, setMcpInfo] = useState<McpInfo | null>(null);
@@ -56,6 +59,7 @@ export function Dashboard() {
 
   const applyWorkflow = async (result: WorkflowResponse) => {
     setWorkflow(result);
+    if (result.products.length > 0) setFallbackProducts([]);
     await loadTraces(result);
     if (result.approval_id) {
       try {
@@ -97,9 +101,28 @@ export function Dashboard() {
         },
       });
       await applyWorkflow(result);
+      if (result.products.length === 0) {
+        const parsePrice = (value: string) => {
+          const parsed = Number(value);
+          return value.trim() && Number.isFinite(parsed) ? parsed : null;
+        };
+        try {
+          const catalog = await api.catalogSearch({
+            query: "",
+            category: form.category.trim() || null,
+            min_price: parsePrice(form.min_price),
+            max_price: parsePrice(form.max_price),
+            limit: 4,
+          });
+          setFallbackProducts(catalog.products);
+        } catch {
+          setFallbackProducts([]);
+        }
+      }
     } catch (nextError) {
       setError(nextError as ApiError);
       setWorkflow(null);
+      setFallbackProducts([]);
       setApproval(null);
       setTraces([]);
     } finally {
@@ -112,6 +135,7 @@ export function Dashboard() {
     setHealth(null);
     setProfile(null);
     setWorkflow(null);
+    setFallbackProducts([]);
     setTraces([]);
     setApproval(null);
     setMcpInfo(null);
@@ -163,6 +187,7 @@ export function Dashboard() {
           {workflow && (
             <>
               <ProductList products={workflow.products} explanations={workflow.explanations} />
+              <CatalogFallbackPanel products={fallbackProducts} />
               <ExplanationPanel explanations={workflow.explanations} />
               <RiskPanel risk={workflow.risk_assessment} />
               <ApprovalPanel

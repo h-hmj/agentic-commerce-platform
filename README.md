@@ -132,6 +132,7 @@ Trace 增强、离线评估和 Dockerfile。阶段六增加官方 MCP SDK 实现
   - React + TypeScript + Vite 演示前端 `frontend/`。
   - 通过 HTTP API 展示推荐、解释、风险、Trace、MCP 元数据和 HITL。
   - 普通推荐、审批批准/拒绝、错误/降级、空结果和截断展示。
+  - 空结果时通过真实 catalog API 提供目录兜底，并明确标注不是工作流推荐结果。
   - 早期 Streamlit 前端已删除，不再作为最终前端。
 - 阶段一 skeleton API 继续兼容。
 - 全部测试通过；具体数量见 [阶段七验收](docs/phase-7-acceptance.md)。

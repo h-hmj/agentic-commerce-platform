@@ -1,5 +1,6 @@
 import type {
   ApprovalRequest,
+  CatalogSearchResponse,
   HealthResponse,
   McpInfo,
   TraceResponse,
@@ -102,6 +103,17 @@ export const api = {
     }),
   profile: (userId: string) =>
     request<UserProfile>(`/api/v1/users/${encodeURIComponent(userId)}/profile`),
+  catalogSearch: (payload: {
+    query?: string;
+    category?: string | null;
+    min_price?: number | null;
+    max_price?: number | null;
+    limit?: number;
+  }) =>
+    request<CatalogSearchResponse>("/api/v1/catalog/search", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   trace: (traceId: string) =>
     request<TraceResponse>(`/api/v1/traces/${encodeURIComponent(traceId)}`),
   approval: (approvalId: string) =>

@@ -138,6 +138,8 @@ http://localhost:5173
 - 左侧：user_id、query、category、价格输入、num_items、HITL 演示开关、开始/清空。
 - 系统健康、用户画像、工作流摘要。
 - 商品卡片与规则解释。
+- 空结果时调用真实 `POST /api/v1/catalog/search` 展示“目录中的其他商品”，
+  并明确标注不是本次工作流推荐结果；类目和价格范围会用于这次兜底浏览。
 - 风险评估。
 - HITL 审批面板。
 - Trace / Tool Calling 折叠面板。
@@ -182,7 +184,7 @@ npm run test
 npm run build
 ```
 
-实际结果：20 passed（Vitest + React Testing Library）。测试覆盖 API Client、
+实际结果：22 passed（Vitest + React Testing Library）。测试覆盖 API Client、
 HTTP 错误、网络/超时、approve/reject/resume、Trace 脱敏、长文本截断、
 商品/风险/MCP/审批组件、loading 防重复提交。
 

@@ -9,6 +9,7 @@ import type {
   WorkflowResponse,
 } from "../api/types";
 import { ApprovalPanel } from "./ApprovalPanel";
+import { CatalogFallbackPanel } from "./CatalogFallbackPanel";
 import { McpPanel } from "./McpPanel";
 import { ProductList } from "./ProductList";
 import { RequestForm } from "./RequestForm";
@@ -73,6 +74,12 @@ describe("frontend components", () => {
   it("renders empty product state", () => {
     render(<ProductList products={[]} explanations={{}} />);
     expect(screen.getByText(/空商品列表/)).toBeInTheDocument();
+  });
+
+  it("labels catalog fallback as not a workflow recommendation", () => {
+    render(<CatalogFallbackPanel products={[product]} />);
+    expect(screen.getByText(/不是本次工作流的推荐结果/)).toBeInTheDocument();
+    expect(screen.getByText("Python 编程实战")).toBeInTheDocument();
   });
 
   it("renders risk text and codes", () => {

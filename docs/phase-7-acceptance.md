@@ -151,7 +151,7 @@ tests/integration/test_phase7_performance.py
   后调用 workflow resume。
 - Vite 开发代理 `/api` 和 `/health` 到 8012。
 - 后端 CORS 默认只允许 localhost/127.0.0.1:5173，不使用 `*`。
-- 前端测试：20 passed（Vitest + React Testing Library）。
+- 前端测试：22 passed（Vitest + React Testing Library）。
 - 手工浏览器验收：普通推荐、HITL pending、批准恢复、拒绝结束。
 - 早期 Streamlit 前端已删除。
 

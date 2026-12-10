@@ -40,6 +40,12 @@ export function RequestForm({ form, loading, onChange, onSubmit, onClear }: Prop
           onChange={(event) => update("query", event.target.value)}
         />
       </label>
+      <div className="example-row">
+        <span>快速试试：</span>
+        <button type="button" onClick={() => update("query", "适合学习的 Python 书籍")}>Python 书籍</button>
+        <button type="button" onClick={() => update("query", "数据科学入门")}>数据科学</button>
+        <button type="button" onClick={() => update("query", "适合学习的 Java 书籍")}>Java 书籍</button>
+      </div>
       <label>
         商品类目（可选）
         <input
@@ -68,7 +74,7 @@ export function RequestForm({ form, loading, onChange, onSubmit, onClear }: Prop
           />
         </label>
       </div>
-      <p className="note">价格输入当前仅展示；后端推荐接口暂不支持价格过滤。</p>
+      <p className="note">价格用于“无匹配时浏览目录”的兜底；推荐主流程暂不支持价格过滤。</p>
       <label>
         推荐数量
         <input

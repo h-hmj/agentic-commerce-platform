@@ -88,6 +88,22 @@ describe("API client", () => {
     ]);
   });
 
+  it("searches the real catalog for empty-result fallback", async () => {
+    const spy = mockFetch(async () => jsonResponse({ products: [], matched_count: 0 }));
+    await api.catalogSearch({
+      query: "",
+      category: "books",
+      min_price: 20,
+      max_price: 100,
+      limit: 4,
+    });
+    expect(spy).toHaveBeenCalledWith(
+      "/api/v1/catalog/search",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(String(spy.mock.calls[0][1]?.body)).toContain('"category":"books"');
+  });
+
   it("requests trace, approval, workflow and MCP info", async () => {
     const paths: string[] = [];
     mockFetch(async (input) => {
