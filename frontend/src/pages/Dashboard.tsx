@@ -9,7 +9,7 @@ import type {
   UserProfile,
   WorkflowResponse,
 } from "../api/types";
-import { statusLabel } from "../format";
+import { providerLabel, statusLabel } from "../format";
 import { ApprovalPanel } from "../components/ApprovalPanel";
 import { ErrorAlert } from "../components/ErrorAlert";
 import { ExplanationPanel } from "../components/ExplanationPanel";
@@ -132,7 +132,7 @@ export function Dashboard() {
         </div>
         <div className="topbar-status">
           <span className="pill">接口：{statusLabel(health?.status ?? "unknown")}</span>
-          <span className="pill">大模型：{health?.llm_provider ?? "未连接"}</span>
+          <span className="pill">大模型：{providerLabel(health?.llm_provider)}</span>
           <span className="pill">MCP：{health?.mcp_enabled ? "已开启" : "未开启"}</span>
           <span className="pill">人工审批：{health?.hitl_enabled ? "已开启" : "未开启"}</span>
         </div>

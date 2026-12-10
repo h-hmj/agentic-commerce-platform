@@ -36,6 +36,15 @@ export function money(value: string | number): string {
   return `¥${value}`;
 }
 
+export function providerLabel(provider: string | undefined): string {
+  return (
+    {
+      mock: "Mock 模拟模型",
+      openai_compatible: "OpenAI 兼容接口",
+    }[provider ?? ""] ?? provider ?? "未连接"
+  );
+}
+
 export function statusLabel(status: string | undefined): string {
   return (
     {

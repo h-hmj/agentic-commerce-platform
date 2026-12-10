@@ -1,4 +1,5 @@
 import type { HealthResponse } from "../api/types";
+import { providerLabel } from "../format";
 import { Badge } from "./Badge";
 
 export function HealthPanel({ health }: { health: HealthResponse | null }) {
@@ -14,7 +15,7 @@ export function HealthPanel({ health }: { health: HealthResponse | null }) {
         </Badge>
       </div>
       <div className="stat-grid">
-        <div><span>大模型提供方（LLM）</span><strong>{health.llm_provider}</strong></div>
+        <div><span>大模型提供方（LLM）</span><strong>{providerLabel(health.llm_provider)}</strong></div>
         <div><span>是否使用模拟模型（Mock）</span><strong>{mock ? "是" : "否"}</strong></div>
         <div><span>数据库</span><strong>{health.database_configured ? "已配置" : "演示模式"}</strong></div>
         <div><span>Redis 缓存</span><strong>{yesNo(health.redis_configured)}</strong></div>
