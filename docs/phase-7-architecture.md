@@ -36,6 +36,10 @@ Local benchmarks
 
 Evaluation
   └─ python -m agentic_commerce_platform.evaluation.run
+
+Streamlit demo frontend (phase 8)
+  └─ frontend/streamlit_app.py
+     └─ HTTP only → FastAPI API
 ```
 
 ## 3. 最终架构
@@ -106,6 +110,8 @@ docs/architecture.md       最终架构和 10 张 Mermaid 图
 docs/api.md                API 契约
 docs/mcp.md                MCP 使用
 docs/hitl.md               HITL 流程
+docs/frontend.md           Streamlit 前端
+frontend/README.md         前端启动/边界
 docs/development-setup.md  安装/离线
 docs/phase-5-architecture.md
 docs/phase-6-architecture.md

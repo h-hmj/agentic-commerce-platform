@@ -442,6 +442,28 @@ class WorkflowNodes:
                 ]
                 return updates
 
+            if self._context(state).demo_high_risk:
+                # Explicit demo-only trigger. The real MarketingAgent remains
+                # unchanged; the workflow still goes through the real approval
+                # gate/interrupt when HITL is enabled.
+                output = output.model_copy(
+                    update={
+                        "copies": [
+                            copy.model_copy(
+                                update={
+                                    "compliance_passed": False,
+                                    "warnings": [
+                                        *copy.warnings,
+                                        "demo_high_risk",
+                                    ],
+                                }
+                            )
+                            for copy in output.copies
+                        ]
+                    }
+                )
+                warnings.append("demo_high_risk_marketing_copy")
+
             final_ids = {product.product_id for product in products}
             valid_copies = [
                 copy for copy in output.copies if copy.product_id in final_ids

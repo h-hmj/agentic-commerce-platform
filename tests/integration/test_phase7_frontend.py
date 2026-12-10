@@ -1,0 +1,70 @@
+"""Backend contracts used by the Streamlit frontend."""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from agentic_commerce_platform.api.app import create_app
+from agentic_commerce_platform.settings import Settings
+
+
+def _settings() -> Settings:
+    return Settings(
+        _env_file=None,
+        app_env="test",
+        log_level="ERROR",
+        llm_provider="mock",
+        use_real_adapters=False,
+        redis_enabled=False,
+        hitl_enabled=True,
+        mcp_enabled=True,
+        approval_ttl_seconds=1800,
+    )
+
+
+def test_frontend_high_risk_flow_and_mcp_metadata() -> None:
+    """The frontend's real workflow/HITL/MCP endpoints work end to end."""
+    app = create_app(_settings())
+    with TestClient(app) as client:
+        mcp = client.get("/api/v1/mcp/info")
+        assert mcp.status_code == 200
+        info = mcp.json()
+        assert info["enabled"] is True
+        assert len(info["tools"]) == 3
+        assert {tool["name"] for tool in info["tools"]} == {
+            "search_catalog",
+            "check_inventory",
+            "get_user_profile",
+        }
+        assert all("api_key" not in tool for tool in info["tools"])
+
+        pending = client.post(
+            "/api/v1/workflow/recommend",
+            json={
+                "user_id": "u-demo-001",
+                "scene": "home",
+                "num_items": 2,
+                "context": {
+                    "keywords": ["python"],
+                    "demo_high_risk": True,
+                },
+            },
+        )
+        assert pending.status_code == 200
+        body = pending.json()
+        assert body["workflow_status"] == "pending_approval"
+        assert body["approval_required"] is True
+        assert body["approval_id"]
+        assert body["products"]
+
+        approved = client.post(
+            f"/api/v1/approvals/{body['approval_id']}/approve",
+            json={"operator_id": "demo-reviewer", "reason": "frontend check"},
+        )
+        assert approved.status_code == 200
+        resumed = client.post(
+            f"/api/v1/workflows/{body['request_id']}/resume"
+        )
+        assert resumed.status_code == 200
+        assert resumed.json()["approval_status"] == "approved"
+        assert resumed.json()["products"]

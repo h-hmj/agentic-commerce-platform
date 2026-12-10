@@ -10,6 +10,7 @@
 - **阶段五：Agent 安全、可靠性、自动评估与工程化**
 - **阶段六：MCP 服务化、人机协同与可解释推荐**
 - **阶段七：最终工程化、演示系统与项目交付**
+- **阶段八：轻量级 Streamlit 演示前端**
 
 阶段三通过 **真实编译的 LangGraph StateGraph** 将五个专业 Agent 串成可执行流程，
 并由 `SupervisorOrchestrator` 负责依赖注入、执行、错误降级和响应聚合。阶段四在
@@ -127,6 +128,10 @@ Trace 增强、离线评估和 Dockerfile。阶段六增加官方 MCP SDK 实现
   - 本地 benchmark：`python -m agentic_commerce_platform.benchmarks.run`。
   - 最终架构图、Mermaid 流程图、API/MCP/HITL/安装/验收文档。
   - 轻量性能、并发、超时和失败预算 smoke check。
+- 阶段八：
+  - Streamlit 演示前端 `frontend/streamlit_app.py`。
+  - 通过 HTTP API 展示推荐、解释、风险、Trace、MCP 元数据和 HITL。
+  - 普通推荐、审批批准/拒绝、错误/降级、空结果和截断展示。
 - 阶段一 skeleton API 继续兼容。
 - 全部测试通过；具体数量见 [阶段七验收](docs/phase-7-acceptance.md)。
 
@@ -158,6 +163,7 @@ Copy-Item .env.example .env
 | `GET` | `/api/v1/users/{user_id}/profile` | 读取/构建持久画像 |
 | `POST` | `/api/v1/users/{user_id}/behaviors` | 写入行为事件 |
 | `GET` | `/api/v1/traces/{trace_id}` | 读取内存执行轨迹；不存在返回 404 |
+| `GET` | `/api/v1/mcp/info` | 前端展示的 MCP 工具元数据（不执行 MCP） |
 
 离线默认模式不写数据库；`USE_REAL_ADAPTERS=true` 时使用
 `data/agentic_commerce.db`（或 `DATABASE_URL`），并在数据库为空时按
@@ -856,11 +862,15 @@ tests/regression/test_phase1_phase2_compatibility.py
   - `tests/integration/test_phase7_performance.py`
   - `tests/integration/test_phase7_demo.py`
   - `tests/integration/test_phase7_safety.py`
+- 阶段八：
+  - `tests/frontend/test_api_client.py`
+  - `tests/integration/test_phase7_frontend.py`
+  - `tests/integration/test_phase6_hitl.py`（demo_high_risk 前端演示开关）
 
 当前实际结果：
 
 ```text
-330 passed, 1 skipped, 1 warning
+347 passed, 1 skipped, 1 warning
 ```
 
 唯一 warning 是第三方 FastAPI/Starlette TestClient 对 httpx 的弃用提示，不是项目
@@ -871,7 +881,7 @@ tests/regression/test_phase1_phase2_compatibility.py
 ```powershell
 $env:RUN_REDIS_INTEGRATION = "1"
 .\.venv\Scripts\python.exe -m pytest -q
-# 331 passed, 1 warning
+# 348 passed, 1 warning
 ```
 
 真实 LLM 测试不需要 API Key：新增测试使用 `httpx.MockTransport` 验证 HTTP 协议、
@@ -971,12 +981,35 @@ HITL 开启时为独立变体：`marketing → approval_gate → aggregate`。�
 输出 health、顺序/并发 workflow、MCP 并发、TraceStore 并发、ApprovalStore 并发。
 这是本机 smoke benchmark，**不是生产 SLA**。
 
+### Streamlit 演示前端
+
+```powershell
+# 安装 frontend extra
+.\.venv\Scripts\python.exe -m pip install --no-build-isolation -e ".[dev,frontend]"
+
+# 终端 1：后端
+.\.venv\Scripts\python.exe -m uvicorn agentic_commerce_platform.api.app:app `
+  --host 127.0.0.1 --port 8012
+
+# 终端 2：前端
+.\.venv\Scripts\python.exe -m streamlit run frontend/streamlit_app.py `
+  --server.port 8501
+```
+
+访问 `http://127.0.0.1:8501`。前端只通过 HTTP API 调用后端，不导入
+Agent/Repository/数据库，不复制商品数据；HITL 演示使用后端真实审批和 resume，
+MCP 工具信息来自后端 `GET /api/v1/mcp/info`，不伪造 MCP 调用。
+
+详见 [前端文档](docs/frontend.md) 和 [frontend/README.md](frontend/README.md)。
+
 ### 文档地图
 
 - [最终架构与 10 张流程图](docs/architecture.md)
 - [阶段七架构](docs/phase-7-architecture.md)
 - [阶段七验收](docs/phase-7-acceptance.md)
 - [API](docs/api.md)
+- [Streamlit 前端](docs/frontend.md)
+- [frontend/README](frontend/README.md)
 - [MCP](docs/mcp.md)
 - [HITL](docs/hitl.md)
 - [安装/离线 wheelhouse](docs/development-setup.md)
@@ -1011,8 +1044,8 @@ HITL 开启时为独立变体：`marketing → approval_gate → aggregate`。�
 
 ## 后续阶段规划
 
-1. **阶段八：生产可观测性**：OpenTelemetry、Prometheus、持久化 Trace 和告警。
-2. **阶段九：生产部署**：鉴权、RBAC、限流、异步数据库、Redis/向量集群和分布式调度。
+1. **阶段九：生产可观测性**：OpenTelemetry、Prometheus、持久化 Trace 和告警。
+2. **阶段十：生产部署**：鉴权、RBAC、限流、异步数据库、Redis/向量集群和分布式调度。
 3. **后续扩展**：A2A、多租户审批、真实营销发布、HITL 通知和工作流持久化。
 
 ## 设计文档

@@ -19,6 +19,7 @@ from agentic_commerce_platform.api.routes import (
     approvals,
     catalog,
     health,
+    mcp_info,
     recommendation,
     retrieval,
     traces,
@@ -100,6 +101,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(retrieval.router, prefix="/api/v1")
     application.include_router(traces.router, prefix="/api/v1")
     application.include_router(approvals.router, prefix="/api/v1")
+    application.include_router(mcp_info.router, prefix="/api/v1")
 
     logger.info("application_initialized")
     return application

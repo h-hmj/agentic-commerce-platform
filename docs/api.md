@@ -27,6 +27,13 @@ FastAPI OpenAPI：`http://127.0.0.1:8000/docs`。
 | GET | `/api/v1/users/{user_id}/profile` | 画像 |
 | POST | `/api/v1/users/{user_id}/behaviors` | 行为事件 |
 | GET | `/api/v1/traces/{trace_id}` | 内存执行轨迹，404 不存在 |
+| GET | `/api/v1/mcp/info` | MCP 演示元数据；不执行工具 |
+
+### 前端演示字段
+
+`POST /api/v1/workflow/recommend` 的 `context.demo_high_risk=true` 是显式演示开关：
+它把营销文案标记为非合规，从而触发**真实** HITL 审批路径；默认 false，不影响普通请求。
+前端也可以使用 `GET /api/v1/mcp/info` 展示后端 ToolRegistry 的 MCP 元数据。
 
 ## 阶段六接口
 

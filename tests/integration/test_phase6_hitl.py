@@ -10,6 +10,10 @@ from agentic_commerce_platform.domain.enums import (
     MarketingStyle,
     WorkflowStatus,
 )
+from agentic_commerce_platform.domain.models import (
+    RecommendationContext,
+    RecommendationRequest,
+)
 from agentic_commerce_platform.domain.phase6_models import ApprovalStatus
 from agentic_commerce_platform.infrastructure.approvals.in_memory import (
     InMemoryApprovalStore,
@@ -62,6 +66,26 @@ async def test_low_risk_workflow_does_not_require_approval(test_settings) -> Non
     assert response.approval_status is ApprovalStatus.NOT_REQUIRED
     assert response.risk_assessment is not None
     assert response.risk_assessment.level.value in {"low", "medium"}
+
+
+async def test_demo_flag_triggers_real_approval_path(test_settings) -> None:
+    """The frontend demo flag triggers the real HITL gate without fake state."""
+    settings = test_settings.model_copy(update={"hitl_enabled": True})
+    supervisor = make_supervisor(settings)
+    request = RecommendationRequest(
+        user_id="u-demo-001",
+        num_items=2,
+        context=RecommendationContext(
+            keywords=["python"],
+            demo_high_risk=True,
+        ),
+    )
+    pending = await supervisor.run(request, request_id="demo-flag-hitl")
+
+    assert pending.workflow_status is WorkflowStatus.PENDING_APPROVAL
+    assert pending.approval_required is True
+    assert pending.approval_status is ApprovalStatus.PENDING
+    assert "demo_high_risk_marketing_copy" in pending.warnings
 
 
 async def test_high_risk_workflow_pauses_and_approval_resumes(test_settings) -> None:

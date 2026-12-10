@@ -62,6 +62,13 @@ class RecommendationContext(PlatformModel):
         max_length=20,
         description="Optional search keywords; never logged in full.",
     )
+    demo_high_risk: bool = Field(
+        default=False,
+        description=(
+            "Explicit demo-only flag that marks generated marketing copy as "
+            "non-compliant so the real HITL approval path can be demonstrated."
+        ),
+    )
 
     @field_validator("keywords")
     @classmethod

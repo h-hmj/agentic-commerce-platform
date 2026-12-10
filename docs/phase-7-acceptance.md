@@ -45,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\preflight.ps1
 ```
 
 ```text
-330 passed, 1 skipped, 1 warning in 15.61s
+347 passed, 1 skipped, 1 warning in 17.40s
 ```
 
 ```powershell
@@ -64,7 +64,7 @@ $env:RUN_REDIS_INTEGRATION = "1"
 ```
 
 ```text
-331 passed, 1 warning in 17.77s
+348 passed, 1 warning (with real Redis)
 ```
 
 ## 3. Ruff
@@ -141,7 +141,21 @@ tests/integration/test_phase7_performance.py
 覆盖 health、顺序/并发 workflow、MCP 并发、TraceStore 并发、ApprovalStore 并发、
 慢 Tool 超时、benchmark 输出。
 
-## 7. API/MCP/HITL 验证
+## 7. Streamlit 前端
+
+阶段八新增 `frontend/streamlit_app.py`：
+
+- 通过 HTTP 调用 FastAPI，不导入后端 Agent/Repository/数据库。
+- 普通推荐、画像、解释、风险、Trace、MCP 元数据。
+- HITL 使用 `context.demo_high_risk=true` 触发真实审批图，页面调用 approve/reject
+  后调用 workflow resume。
+- API Client 使用 `trust_env=False`，避免桌面 HTTP 代理把本机 API 请求转发到代理。
+- 前端测试：15 passed。
+- 手工 AppTest：普通推荐、HITL pending、批准恢复、拒绝结束均通过。
+
+MCP 展示使用新增只读 `GET /api/v1/mcp/info`，不执行 MCP 工具，不伪造 MCP 调用。
+
+## 8. API/MCP/HITL 验证
 
 API 全部旧路径保留，新增审批/恢复路径与阶段六一致。
 
@@ -166,7 +180,7 @@ HITL 已验证：
 - 未授权 403。
 - 不存在 404。
 
-## 8. 安全检查
+## 9. 安全检查
 
 - 未发现真实 API Key、密码、Token 或 Cookie 硬编码。
 - `.env.example` Key 为空。
@@ -178,7 +192,7 @@ HITL 已验证：
 - 未修改旧 API 语义。
 - `test_phase7_safety.py` 检查模板、Dockerfile、gitignore 和文档路径。
 
-## 9. Docker
+## 10. Docker
 
 实际结果：
 
@@ -198,7 +212,7 @@ HITL 已验证：
 
 不能声称“MCP HTTP 宿主联调完成”；API 容器和镜像构建则已实际完成。
 
-## 10. 文档
+## 11. 文档
 
 - `README.md`：项目入口、架构、安装、Demo、Benchmark、测试、限制、求职建议。
 - `docs/architecture.md`：10 张实际 Mermaid 图。
@@ -206,7 +220,7 @@ HITL 已验证：
 - `docs/phase-7-acceptance.md`：本文件。
 - `docs/api.md`、`docs/mcp.md`、`docs/hitl.md`、`docs/development-setup.md`。
 
-## 11. 未验证
+## 12. 未验证
 
 - 完全离线且无 wheelhouse 的安装（必须准备 wheelhouse）。
 - MCP streamable HTTP 宿主端口 ClientSession；容器内 initialize 已成功，stdio 已实测。
@@ -215,7 +229,7 @@ HITL 已验证：
 - 真实 PostgreSQL/MySQL。
 - 生产 RBAC、持久化审批/checkpoint/Trace、分布式部署、SLA。
 
-## 12. 交付判断
+## 13. 交付判断
 
 代码、当前环境测试、Demo、MCP stdio 和 HITL 具备演示和求职展示条件。
 正式离线验收仍要求验收方准备 wheelhouse；Docker 需在 daemon 可用环境补验。
