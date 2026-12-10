@@ -1,7 +1,20 @@
-import type { McpInfo } from "../api/types";
+import type { McpInfo, TraceResponse } from "../api/types";
 import { redactSensitive, transportLabel, truncate } from "../format";
 
-export function McpPanel({ info }: { info: McpInfo | null }) {
+export function McpPanel({
+  info,
+  traces = [],
+}: {
+  info: McpInfo | null;
+  traces?: TraceResponse[];
+}) {
+  const usage = new Map<string, number>();
+  for (const trace of traces) {
+    for (const call of trace.tool_calls) {
+      usage.set(call.tool_name, (usage.get(call.tool_name) ?? 0) + 1);
+    }
+  }
+  const totalUsage = [...usage.values()].reduce((total, count) => total + count, 0);
   return (
     <section className="panel">
       <div className="panel-heading">
@@ -16,10 +29,18 @@ export function McpPanel({ info }: { info: McpInfo | null }) {
             <div><span>通信方式</span><strong>{transportLabel(info.transport)}</strong></div>
             <div><span>当前用户</span><strong>{info.user_id}</strong></div>
             <div><span>工具数量</span><strong>{info.tools.length}</strong></div>
+            <div><span>本轮工具调用</span><strong>{totalUsage} 次</strong></div>
           </div>
-          {info.tools.map((tool) => (
+          {info.tools.map((tool) => {
+            const count = usage.get(tool.name) ?? 0;
+            return (
             <details key={tool.name}>
-              <summary>{tool.name}</summary>
+              <summary>
+                {tool.name}
+                <span className={`usage-tag ${count > 0 ? "usage-used" : ""}`}>
+                  {count > 0 ? `本轮调用 ${count} 次` : "本轮未调用"}
+                </span>
+              </summary>
               <p>{tool.description}</p>
               <p className="note">
                 所需权限：{tool.required_capabilities.join("，") || "-"} · 数据范围：{tool.data_scope} ·
@@ -28,8 +49,12 @@ export function McpPanel({ info }: { info: McpInfo | null }) {
               <p className="note">输入参数结构</p>
               <pre>{truncate(redactSensitive(tool.input_schema), 1200)}</pre>
             </details>
-          ))}
-          <p className="note">{info.note} 前端不直接执行 MCP，也不伪造 MCP 调用。</p>
+            );
+          })}
+          <p className="note">
+            “本轮调用”来自后端执行轨迹中的内部工具调用统计，不是 MCP 协议调用次数。
+            {info.note} 前端不直接执行 MCP，也不伪造 MCP 调用。
+          </p>
         </>
       )}
     </section>

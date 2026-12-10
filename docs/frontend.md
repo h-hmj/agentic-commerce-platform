@@ -82,6 +82,8 @@ POST /api/v1/workflows/{workflow_id}/resume
 
 `GET /api/v1/mcp/info` 是阶段八只读元数据接口，不执行 MCP 工具。前端展示工具
 名称、Schema、capability、data_scope 和 read_only，不把 HTTP 调用描述为 MCP 调用。
+MCP 面板还会从本轮 Trace 的 `tool_calls` 汇总“本轮调用次数”；这是内部 Tool Calling
+统计，不是 MCP 协议调用次数。实际调用详情以“执行轨迹与工具调用”为准。
 
 `context.demo_high_risk=true` 是显式演示开关：后端把营销文案标记为非合规，随后
 走真实审批图和 interrupt/resume。默认 false。

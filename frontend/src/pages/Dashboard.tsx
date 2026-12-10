@@ -201,7 +201,7 @@ export function Dashboard() {
               <TracePanel traces={traces} />
             </>
           )}
-          <McpPanel info={mcpInfo} />
+          <McpPanel info={mcpInfo} traces={traces} />
           <footer className="footer-note">
             演示控制台，不是生产级电商后台；无真实支付、订单、物流、登录或权限控制。
           </footer>

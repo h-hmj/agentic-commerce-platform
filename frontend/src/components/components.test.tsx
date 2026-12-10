@@ -134,8 +134,15 @@ describe("frontend components", () => {
         },
       ],
     };
-    render(<McpPanel info={info} />);
-    expect(screen.getByText("get_user_profile")).toBeInTheDocument();
+    const traces = [
+      {
+        agent_name: "catalog_agent",
+        tool_calls: [{ tool_name: "get_user_profile", status: "success", latency_ms: 1 }],
+      },
+    ] as unknown as TraceResponse[];
+    render(<McpPanel info={info} traces={traces} />);
+    expect(screen.getByText(/get_user_profile/)).toBeInTheDocument();
+    expect(screen.getByText("本轮调用 1 次")).toBeInTheDocument();
     expect(screen.getByText(/前端不直接执行 MCP/)).toBeInTheDocument();
   });
 
