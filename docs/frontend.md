@@ -143,6 +143,7 @@ http://localhost:5173
 - 左侧：user_id、query、category、价格输入、num_items、HITL 演示开关、开始/清空。
 - 系统健康、用户画像、工作流摘要。
 - 商品卡片与规则解释；展示检索来源和检索分数。
+- 商品营销文案面板：展示文案、风格、合规状态、警告和来源，并明确它是营销文案而不是推荐解释。
 - 勾选 2–3 件商品后并排对比价格、库存、类目、标签、解释和检索分数。
 - 最近 5 条推荐历史保存在当前浏览器，只存摘要和 workflow 编号，可重新从后端恢复。
 - 多轮会话：会话由后端进程内存维护，支持“再便宜一点”“预算 100”“只看有货的”
@@ -195,7 +196,7 @@ npm run test
 npm run build
 ```
 
-实际结果：26 passed（Vitest + React Testing Library）。测试覆盖 API Client、
+实际结果：27 passed（Vitest + React Testing Library）。测试覆盖 API Client、
 HTTP 错误、网络/超时、approve/reject/resume、Trace 脱敏、长文本截断、
 商品/风险/MCP/审批组件、loading 防重复提交。
 

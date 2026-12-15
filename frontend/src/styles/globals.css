@@ -63,6 +63,11 @@ input:focus, textarea:focus { outline: 2px solid #8fd4e4; border-color: #4d8ea5;
 .example-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: #63758a; font-size: 12px; }
 .example-row button { padding: 5px 8px; font-size: 11px; background: #eef6f8; border-color: #bcd8df; color: #1b5b68; }
 .fallback-panel { border: 1px dashed #b7c8d8; background: #fbfdff; }
+.marketing-panel { border-color: #d6c48e; }
+.marketing-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.marketing-item { border: 1px solid #e6dcc1; border-radius: 9px; padding: 12px; background: #fffdf7; }
+.marketing-item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.marketing-copy { margin: 8px 0; color: #3d3523; line-height: 1.6; }
 .comparison-panel { border-color: #9fc4cd; }
 .comparison-scroll { overflow-x: auto; }
 .comparison-table { width: 100%; border-collapse: collapse; font-size: 13px; }

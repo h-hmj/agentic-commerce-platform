@@ -19,6 +19,7 @@ import { ErrorAlert } from "../components/ErrorAlert";
 import { ExplanationPanel } from "../components/ExplanationPanel";
 import { HealthPanel } from "../components/HealthPanel";
 import { HistoryPanel, type HistoryEntry } from "../components/HistoryPanel";
+import { MarketingPanel } from "../components/MarketingPanel";
 import { McpPanel } from "../components/McpPanel";
 import { ProductList } from "../components/ProductList";
 import { RequestForm as RequestFormView } from "../components/RequestForm";
@@ -336,6 +337,10 @@ export function Dashboard() {
               />
               <CatalogFallbackPanel products={fallbackProducts} />
               <ExplanationPanel explanations={workflow.explanations} />
+              <MarketingPanel
+                copies={workflow.marketing_copies ?? []}
+                products={workflow.products}
+              />
               <RiskPanel risk={workflow.risk_assessment} />
               <ApprovalPanel
                 approval={approval}

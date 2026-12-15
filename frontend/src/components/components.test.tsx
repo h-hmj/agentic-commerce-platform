@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type {
   ApprovalRequest,
+  MarketingCopy,
   McpInfo,
   Product,
   RiskAssessment,
@@ -13,6 +14,7 @@ import { CatalogFallbackPanel } from "./CatalogFallbackPanel";
 import { ComparisonPanel } from "./ComparisonPanel";
 import { ConversationPanel } from "./ConversationPanel";
 import { HistoryPanel } from "./HistoryPanel";
+import { MarketingPanel } from "./MarketingPanel";
 import { McpPanel } from "./McpPanel";
 import { ProductList } from "./ProductList";
 import { RequestForm } from "./RequestForm";
@@ -77,6 +79,22 @@ describe("frontend components", () => {
   it("renders empty product state", () => {
     render(<ProductList products={[]} explanations={{}} />);
     expect(screen.getByText(/空商品列表/)).toBeInTheDocument();
+  });
+
+  it("renders marketing copy with compliance and style", () => {
+    const copy: MarketingCopy = {
+      product_id: "p-001",
+      copy: "为你精选。Python 编程实战，售价 ¥89.00。",
+      style: "premium",
+      compliance_passed: true,
+      warnings: [],
+      provider: "mock",
+    };
+    render(<MarketingPanel copies={[copy]} products={[product]} />);
+    expect(screen.getByText("营销文案")).toBeInTheDocument();
+    expect(screen.getByText(/Python 编程实战，售价/)).toBeInTheDocument();
+    expect(screen.getByText("品质精选")).toBeInTheDocument();
+    expect(screen.getByText("合规检查通过")).toBeInTheDocument();
   });
 
   it("renders multi-turn conversation with follow-up examples", () => {
