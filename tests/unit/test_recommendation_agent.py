@@ -109,6 +109,20 @@ async def test_category_diversity_cap() -> None:
     assert RecommendationReasonCode.DIVERSITY_BONUS in all_reasons
 
 
+async def test_single_category_query_honors_requested_count() -> None:
+    """A narrow single-category result must not be truncated to the diversity cap."""
+    books = [
+        make_product(f"book-{index}", category="books", price="100.00", stock=5, tags=["python"])
+        for index in range(5)
+    ]
+    result = await RecommendationAgent(MockLLMProvider()).run(
+        request=_input(books, num_items=3)
+    )
+    output = parse_output(result, RecommendationOutput)
+
+    assert len(output.products) == 3
+
+
 async def test_empty_candidate_set() -> None:
     """An empty candidate set returns a valid empty selection."""
     result = await RecommendationAgent(MockLLMProvider()).run(

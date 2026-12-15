@@ -266,12 +266,20 @@ class RecommendationAgent(BaseAgent):
         selected: list[_Candidate] = []
         selected_categories: set[str] = set()
         category_counts: dict[str, int] = {}
+        # A diversity cap is only meaningful when there are multiple categories.
+        # For a narrow single-category query (for example "Python books"), honor
+        # the requested num_items instead of silently truncating to two.
+        category_cap = (
+            num_items
+            if len({candidate.product.category for candidate in candidates}) == 1
+            else _MAX_PER_CATEGORY
+        )
 
         while len(selected) < num_items and remaining:
             eligible = [
                 candidate
                 for candidate in remaining
-                if category_counts.get(candidate.product.category, 0) < _MAX_PER_CATEGORY
+                if category_counts.get(candidate.product.category, 0) < category_cap
             ]
             if not eligible:
                 break

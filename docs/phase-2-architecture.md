@@ -132,7 +132,8 @@ Professional Agents (all inherit BaseAgent)
   - 价格区间 `within_price_range`：+15。
   - 有库存 `in_stock`：+5。
   - 标签与兴趣匹配 `tag_match`：+20。
-  - 每类目最多返回 2 个商品；未出现过的类别获得 `diversity_bonus`。
+  - 跨类目候选时每类目最多返回 2 个商品；单一类目候选按 `num_items` 取数；
+    未出现过的类别获得 `diversity_bonus`。
   - 重复 `product_id` 和 `stock <= 0` 的候选在排序前被过滤。
   - 按分数降序、`product_id` 升序进行稳定排序。
 - 不调用其他 Agent，不使用随机数，不访问网络。

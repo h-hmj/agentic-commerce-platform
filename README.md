@@ -448,7 +448,7 @@ Agent 间没有直接调用，也没有全局通信；数据全部通过 LangGra
 - UserProfile 支持 `new_user`、`active`、`price_sensitive`、`high_value`、
   `churn_risk`；LLM 只解释，不提供画像事实。
 - Recommendation 使用确定性规则：类目 +30、价格 +15、库存 +5、标签 +20，
-  每类目最多 2 个商品并应用多样性加成。
+  跨类目候选时每类目最多 2 个商品并应用多样性加成；单一类目候选按 `num_items` 取数。
 - Inventory 将 `stock<=0` 和缺失库存视为不可售，低库存生成限购。
 - Marketing 商品事实来自真实字段；LLM 只允许安全开场语白名单。
 
@@ -876,7 +876,7 @@ tests/regression/test_phase1_phase2_compatibility.py
 当前实际结果：
 
 ```text
-338 passed, 1 skipped, 1 warning
+339 passed, 1 skipped, 1 warning
 ```
 
 唯一 warning 是第三方 FastAPI/Starlette TestClient 对 httpx 的弃用提示，不是项目
@@ -887,7 +887,7 @@ tests/regression/test_phase1_phase2_compatibility.py
 ```powershell
 $env:RUN_REDIS_INTEGRATION = "1"
 .\.venv\Scripts\python.exe -m pytest -q
-# 339 passed, 1 warning
+# 340 passed, 1 warning
 ```
 
 真实 LLM 测试不需要 API Key：新增测试使用 `httpx.MockTransport` 验证 HTTP 协议、
