@@ -70,6 +70,7 @@ class ConversationService:
             conversation_id=conversation_id,
             user_id=payload.user_id,
             created_at=datetime.now(UTC),
+            query=payload.query.strip(),
             category=payload.category.strip() if payload.category else None,
             min_price=(
                 Decimal(str(payload.min_price)) if payload.min_price is not None else None
@@ -190,8 +191,11 @@ class ConversationService:
         if _RERUN.search(text):
             return "rerun"
         session.query = text
-        session.min_price = None
-        session.max_price = None
+        if session.messages:
+            # A later, explicitly new shopping request starts without old price
+            # constraints. The first turn keeps the filters configured at create.
+            session.min_price = None
+            session.max_price = None
         return "query"
 
     @staticmethod

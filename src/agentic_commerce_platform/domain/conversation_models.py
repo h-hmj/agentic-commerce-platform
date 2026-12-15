@@ -22,6 +22,7 @@ __all__ = [
 
 class ConversationCreateRequest(PlatformModel):
     user_id: str = Field(min_length=1, max_length=128)
+    query: str = Field(default="", max_length=200)
     category: str | None = Field(default=None, max_length=64)
     min_price: float | None = Field(default=None, ge=0, le=1_000_000)
     max_price: float | None = Field(default=None, ge=0, le=1_000_000)

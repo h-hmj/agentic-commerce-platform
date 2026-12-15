@@ -114,6 +114,33 @@ def test_multi_turn_conversation_keeps_query_and_price_context() -> None:
         assert roles == ["user", "assistant", "user", "assistant"]
 
 
+def test_first_message_budget_uses_initial_query_and_filters() -> None:
+    """A first-turn budget message must not become the product query."""
+    app = create_app(_settings())
+    with TestClient(app) as client:
+        created = client.post(
+            "/api/v1/conversations",
+            json={
+                "user_id": "u-demo-001",
+                "query": "适合学习的 Python 书籍",
+                "min_price": 40,
+                "max_price": 300,
+                "num_items": 3,
+            },
+        )
+        assert created.status_code == 201
+        conversation_id = created.json()["conversation_id"]
+        turn = client.post(
+            f"/api/v1/conversations/{conversation_id}/messages",
+            json={"message": "预算 100"},
+        )
+        assert turn.status_code == 200
+        body = turn.json()
+        assert body["query"] == "适合学习的 Python 书籍"
+        assert body["context"]["max_price"] == 100.0
+        assert all(float(product["price"]) <= 100 for product in body["workflow"]["products"])
+
+
 def test_frontend_high_risk_flow_and_mcp_metadata() -> None:
     """The frontend's real workflow/HITL/MCP endpoints work end to end."""
     app = create_app(_settings())

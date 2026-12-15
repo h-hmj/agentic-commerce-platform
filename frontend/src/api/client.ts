@@ -146,6 +146,7 @@ export const api = {
   mcpInfo: () => request<McpInfo>("/api/v1/mcp/info"),
   createConversation: (payload: {
     user_id: string;
+    query?: string;
     category?: string | null;
     min_price?: number | null;
     max_price?: number | null;

@@ -876,7 +876,7 @@ tests/regression/test_phase1_phase2_compatibility.py
 当前实际结果：
 
 ```text
-337 passed, 1 skipped, 1 warning
+338 passed, 1 skipped, 1 warning
 ```
 
 唯一 warning 是第三方 FastAPI/Starlette TestClient 对 httpx 的弃用提示，不是项目
@@ -887,7 +887,7 @@ tests/regression/test_phase1_phase2_compatibility.py
 ```powershell
 $env:RUN_REDIS_INTEGRATION = "1"
 .\.venv\Scripts\python.exe -m pytest -q
-# 338 passed, 1 warning
+# 339 passed, 1 warning
 ```
 
 真实 LLM 测试不需要 API Key：新增测试使用 `httpx.MockTransport` 验证 HTTP 协议、

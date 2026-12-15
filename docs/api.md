@@ -99,6 +99,7 @@ GET  /api/v1/conversations/{conversation_id}
 POST /api/v1/conversations/{conversation_id}/messages
 ```
 
+- 创建会话时可传 `query` 作为初始需求；首条 `预算 100` 等价格消息会保留该 query。
 - 会话保存在后端进程内存中，重启后端会丢失。
 - `POST /messages` 返回助手回复、当前 query/价格上下文和完整 workflow 响应。
 - 支持确定性追问：`再便宜一点`、`预算 100`、`最少 50`、`只看有货的`、`换一批`。

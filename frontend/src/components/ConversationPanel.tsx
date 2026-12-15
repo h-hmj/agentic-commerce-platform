@@ -49,6 +49,7 @@ export function ConversationPanel({
       if (!id) {
         const created = await api.createConversation({
           user_id: form.user_id,
+          query: form.query,
           category: form.category.trim() || null,
           min_price: form.min_price.trim() ? Number(form.min_price) : null,
           max_price: form.max_price.trim() ? Number(form.max_price) : null,
