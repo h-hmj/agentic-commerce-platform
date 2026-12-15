@@ -236,7 +236,7 @@ async def test_catalog_and_inventory_tools_use_real_repositories() -> None:
     catalog = await catalog_tool.run(SearchCatalogInput(query="python", limit=3))
     assert catalog.products
     assert catalog.source is DataSource.IN_MEMORY_DEMO
-    assert catalog.products[0].product_id == "p-001"
+    assert "p-001" in {product.product_id for product in catalog.products}
 
     stock = await inventory_tool.run(CheckInventoryInput(product_id="p-001"))
     assert stock.found is True

@@ -267,7 +267,7 @@ Catalog、Inventory、Recommendation 的核心规则明确不依赖 LLM 输出�
 
 ### 内存演示数据
 
-- 商品：10 个固定的演示商品。
+- 商品：15 个固定的演示商品（含 5 本 Python 专题书籍）。
 - 库存：独立于 `Product.stock` 的固定库存映射。
 - 用户行为：4 个演示用户记录。
 - 全部位于 `infrastructure/data/demo_data.py`，不是真实业务数据。

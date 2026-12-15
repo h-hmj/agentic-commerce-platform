@@ -105,6 +105,46 @@ DEMO_PRODUCTS: tuple[Product, ...] = (
         stock=3,
         tags=["wearable", "premium", "fitness"],
     ),
+    Product(
+        product_id="p-011",
+        name="Python 编程进阶",
+        category="books",
+        price=Decimal("119.00"),
+        stock=8,
+        tags=["python", "programming", "advanced"],
+    ),
+    Product(
+        product_id="p-012",
+        name="Python 数据分析实战",
+        category="books",
+        price=Decimal("139.00"),
+        stock=7,
+        tags=["python", "data", "pandas"],
+    ),
+    Product(
+        product_id="p-013",
+        name="Python 网络爬虫开发",
+        category="books",
+        price=Decimal("99.00"),
+        stock=10,
+        tags=["python", "crawler", "web"],
+    ),
+    Product(
+        product_id="p-014",
+        name="Python 自动化办公",
+        category="books",
+        price=Decimal("79.00"),
+        stock=14,
+        tags=["python", "office", "automation"],
+    ),
+    Product(
+        product_id="p-015",
+        name="Python 测试与调试",
+        category="books",
+        price=Decimal("109.00"),
+        stock=6,
+        tags=["python", "testing", "debugging"],
+    ),
 )
 
 # Inventory is intentionally a separate source of truth from Product.stock so
@@ -120,6 +160,11 @@ DEMO_INVENTORY: tuple[tuple[str, int], ...] = (
     ("p-008", 6),
     ("p-009", 15),
     ("p-010", 3),
+    ("p-011", 8),
+    ("p-012", 7),
+    ("p-013", 10),
+    ("p-014", 14),
+    ("p-015", 6),
 )
 
 # Deterministic behavior records for demo users. These are illustrative only.
