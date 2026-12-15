@@ -110,6 +110,19 @@ describe("API client", () => {
     expect(String(spy.mock.calls[0][1]?.body)).toContain('"category":"books"');
   });
 
+  it("creates conversations and sends follow-up messages", async () => {
+    const spy = mockFetch(async (input) => {
+      if (String(input).endsWith("/conversations")) {
+        return jsonResponse({ conversation_id: "conv-1" });
+      }
+      return jsonResponse({ conversation_id: "conv-1", assistant_message: "ok" });
+    });
+    await api.createConversation({ user_id: "u-demo-001", num_items: 3 });
+    await api.sendConversationMessage("conv-1", "再便宜一点");
+    expect(spy.mock.calls[0][0]).toBe("/api/v1/conversations");
+    expect(spy.mock.calls[1][0]).toBe("/api/v1/conversations/conv-1/messages");
+  });
+
   it("requests trace, approval, workflow and MCP info", async () => {
     const paths: string[] = [];
     mockFetch(async (input) => {

@@ -91,6 +91,20 @@ FastAPI OpenAPI：`http://127.0.0.1:8000/docs`。
 - 409 approval 仍 pending
 - 过期 approval 恢复为 failed，不伪造成功
 
+## 多轮会话接口
+
+```text
+POST /api/v1/conversations
+GET  /api/v1/conversations/{conversation_id}
+POST /api/v1/conversations/{conversation_id}/messages
+```
+
+- 会话保存在后端进程内存中，重启后端会丢失。
+- `POST /messages` 返回助手回复、当前 query/价格上下文和完整 workflow 响应。
+- 支持确定性追问：`再便宜一点`、`预算 100`、`最少 50`、`只看有货的`、`换一批`。
+- 追问复用原 query；新的普通需求会切换 query 并清空旧价格条件。
+- 这是规则驱动的会话上下文演示，不会把用户输入伪造成 LLM 决定的业务事实。
+
 ## 工作流新字段
 
 ```text

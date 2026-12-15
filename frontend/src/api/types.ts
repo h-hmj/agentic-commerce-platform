@@ -198,6 +198,39 @@ export interface CatalogSearchResponse {
   degraded: boolean;
 }
 
+export interface ConversationMessage {
+  role: "user" | "assistant";
+  content: string;
+  created_at: string;
+  workflow_id?: string | null;
+}
+
+export interface ConversationTurnResponse {
+  conversation_id: string;
+  turn_index: number;
+  assistant_message: string;
+  query: string;
+  context: {
+    category?: string | null;
+    min_price?: number | null;
+    max_price?: number | null;
+  };
+  workflow: WorkflowResponse;
+}
+
+export interface ConversationInfo {
+  conversation_id: string;
+  user_id: string;
+  created_at: string;
+  query: string;
+  category?: string | null;
+  min_price?: number | null;
+  max_price?: number | null;
+  num_items: number;
+  hitl_demo: boolean;
+  messages: ConversationMessage[];
+}
+
 export interface McpToolInfo {
   name: string;
   description: string;

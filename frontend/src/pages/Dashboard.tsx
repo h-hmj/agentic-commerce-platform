@@ -14,6 +14,7 @@ import { providerLabel, statusLabel } from "../format";
 import { ApprovalPanel } from "../components/ApprovalPanel";
 import { CatalogFallbackPanel } from "../components/CatalogFallbackPanel";
 import { ComparisonPanel } from "../components/ComparisonPanel";
+import { ConversationPanel } from "../components/ConversationPanel";
 import { ErrorAlert } from "../components/ErrorAlert";
 import { ExplanationPanel } from "../components/ExplanationPanel";
 import { HealthPanel } from "../components/HealthPanel";
@@ -69,6 +70,7 @@ export function Dashboard() {
   const [fallbackProducts, setFallbackProducts] = useState<Product[]>([]);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [conversationResetToken, setConversationResetToken] = useState(0);
   const [traces, setTraces] = useState<TraceResponse[]>([]);
   const [approval, setApproval] = useState<ApprovalRequest | null>(null);
   const [mcpInfo, setMcpInfo] = useState<McpInfo | null>(null);
@@ -228,6 +230,7 @@ export function Dashboard() {
     setWorkflow(null);
     setFallbackProducts([]);
     setCompareIds([]);
+    setConversationResetToken((value) => value + 1);
     setTraces([]);
     setApproval(null);
     setMcpInfo(null);
@@ -250,6 +253,20 @@ export function Dashboard() {
 
   const onApproval = (value: ApprovalRequest) => setApproval(value);
   const onWorkflow = (value: WorkflowResponse) => void applyWorkflow(value);
+  const onConversationWorkflow = (
+    value: WorkflowResponse,
+    query: string,
+    context: { min_price?: number | null; max_price?: number | null },
+  ) => {
+    const nextForm: RequestForm = {
+      ...form,
+      query,
+      min_price: context.min_price != null ? String(context.min_price) : "",
+      max_price: context.max_price != null ? String(context.max_price) : "",
+    };
+    setForm(nextForm);
+    void applyWorkflow(value, nextForm);
+  };
   const onError = (value: ApiError) => setError(value);
 
   return (
@@ -293,6 +310,13 @@ export function Dashboard() {
         <main className="content">
           <ErrorAlert error={error} />
           {loading && <div className="alert alert-warn">正在请求工作流，请稍候...</div>}
+          <ConversationPanel
+            form={form}
+            loading={loading}
+            resetToken={conversationResetToken}
+            onWorkflow={onConversationWorkflow}
+            onError={onError}
+          />
           <HealthPanel health={health} />
           <UserProfilePanel profile={profile} />
           <WorkflowStatus workflow={workflow} />

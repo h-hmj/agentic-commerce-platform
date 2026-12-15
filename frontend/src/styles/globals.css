@@ -43,6 +43,14 @@ h1 { margin: 0; font-size: clamp(1.8rem, 3vw, 3rem); letter-spacing: -0.03em; }
 .history-item small { display: block; color: #71859a; font-size: 10px; margin-top: 3px; }
 .history-item button { padding: 5px 8px; font-size: 11px; }
 .history-panel h3 { margin: 0; font-size: 0.95rem; }
+.conversation-panel { border-color: #9fc4cd; }
+.chat-window { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; margin: 10px 0; padding: 10px; background: #f6f9fc; border: 1px solid #e1e8f0; border-radius: 8px; }
+.chat-message { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 8px; max-width: 88%; font-size: 13px; }
+.chat-message strong { font-size: 11px; color: #526d84; }
+.chat-user { align-self: flex-end; background: #dff1f5; color: #14384a; }
+.chat-assistant { align-self: flex-start; background: #fff; border: 1px solid #e1e8f0; color: #213c53; }
+.chat-form { display: flex; gap: 8px; }
+.chat-form input { flex: 1; }
 
 .request-form { background: #fff; border: 1px solid #d7e0ea; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
 .request-form h2 { margin: 0; }

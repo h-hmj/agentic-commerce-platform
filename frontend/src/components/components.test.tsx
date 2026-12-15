@@ -11,6 +11,7 @@ import type {
 import { ApprovalPanel } from "./ApprovalPanel";
 import { CatalogFallbackPanel } from "./CatalogFallbackPanel";
 import { ComparisonPanel } from "./ComparisonPanel";
+import { ConversationPanel } from "./ConversationPanel";
 import { HistoryPanel } from "./HistoryPanel";
 import { McpPanel } from "./McpPanel";
 import { ProductList } from "./ProductList";
@@ -76,6 +77,29 @@ describe("frontend components", () => {
   it("renders empty product state", () => {
     render(<ProductList products={[]} explanations={{}} />);
     expect(screen.getByText(/空商品列表/)).toBeInTheDocument();
+  });
+
+  it("renders multi-turn conversation with follow-up examples", () => {
+    render(
+      <ConversationPanel
+        form={{
+          user_id: "u-demo-001",
+          query: "Python 书籍",
+          category: "",
+          min_price: "40",
+          max_price: "99",
+          num_items: 3,
+          hitl_demo: false,
+        }}
+        loading={false}
+        resetToken={0}
+        onWorkflow={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("多轮会话")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "再便宜一点" })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/继续追问/)).toBeInTheDocument();
   });
 
   it("renders side-by-side comparison for two products", () => {

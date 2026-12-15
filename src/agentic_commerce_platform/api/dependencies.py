@@ -10,6 +10,7 @@ from agentic_commerce_platform.infrastructure.observability.trace_store import (
 )
 from agentic_commerce_platform.services.approval_service import ApprovalService
 from agentic_commerce_platform.services.catalog_service import CatalogService
+from agentic_commerce_platform.services.conversation_service import ConversationService
 from agentic_commerce_platform.services.memory_service import MemoryService
 from agentic_commerce_platform.services.profile_service import ProfileService
 from agentic_commerce_platform.services.recommendation_service import RecommendationService
@@ -21,6 +22,7 @@ __all__ = [
     "get_app_settings",
     "get_approval_service",
     "get_catalog_service",
+    "get_conversation_service",
     "get_memory_service",
     "get_profile_service",
     "get_recommendation_service",
@@ -51,6 +53,14 @@ def get_workflow_service(request: Request) -> WorkflowService:
     service = getattr(request.app.state, "workflow_service", None)
     if not isinstance(service, WorkflowService):
         raise ConfigurationError("WorkflowService is not configured.")
+    return service
+
+
+def get_conversation_service(request: Request) -> ConversationService:
+    """Return the process-local multi-turn conversation service."""
+    service = getattr(request.app.state, "conversation_service", None)
+    if not isinstance(service, ConversationService):
+        raise ConfigurationError("ConversationService is not configured.")
     return service
 
 

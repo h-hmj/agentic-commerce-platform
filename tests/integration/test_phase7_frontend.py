@@ -70,6 +70,50 @@ def test_workflow_catalog_respects_optional_price_range() -> None:
         assert all(40 <= float(product["price"]) <= 100 for product in products)
 
 
+def test_multi_turn_conversation_keeps_query_and_price_context() -> None:
+    """Follow-up messages reuse session context and rerun the real workflow."""
+    app = create_app(_settings())
+    with TestClient(app) as client:
+        created = client.post(
+            "/api/v1/conversations",
+            json={
+                "user_id": "u-demo-001",
+                "num_items": 3,
+                "min_price": 40,
+                "max_price": 100,
+            },
+        )
+        assert created.status_code == 201
+        conversation_id = created.json()["conversation_id"]
+
+        first = client.post(
+            f"/api/v1/conversations/{conversation_id}/messages",
+            json={"message": "适合学习的 Python 书籍"},
+        )
+        assert first.status_code == 200
+        assert first.json()["query"] == "适合学习的 Python 书籍"
+        assert first.json()["context"]["max_price"] == 100.0
+        assert first.json()["workflow"]["products"]
+
+        cheaper = client.post(
+            f"/api/v1/conversations/{conversation_id}/messages",
+            json={"message": "再便宜一点"},
+        )
+        assert cheaper.status_code == 200
+        body = cheaper.json()
+        assert body["query"] == "适合学习的 Python 书籍"
+        assert body["context"]["max_price"] is not None
+        assert all(
+            float(product["price"]) <= body["context"]["max_price"]
+            for product in body["workflow"]["products"]
+        )
+
+        history = client.get(f"/api/v1/conversations/{conversation_id}")
+        assert history.status_code == 200
+        roles = [message["role"] for message in history.json()["messages"]]
+        assert roles == ["user", "assistant", "user", "assistant"]
+
+
 def test_frontend_high_risk_flow_and_mcp_metadata() -> None:
     """The frontend's real workflow/HITL/MCP endpoints work end to end."""
     app = create_app(_settings())

@@ -1,6 +1,8 @@
 import type {
   ApprovalRequest,
   CatalogSearchResponse,
+  ConversationInfo,
+  ConversationTurnResponse,
   HealthResponse,
   McpInfo,
   TraceResponse,
@@ -142,4 +144,25 @@ export const api = {
       { method: "POST" },
     ),
   mcpInfo: () => request<McpInfo>("/api/v1/mcp/info"),
+  createConversation: (payload: {
+    user_id: string;
+    category?: string | null;
+    min_price?: number | null;
+    max_price?: number | null;
+    num_items?: number;
+    hitl_demo?: boolean;
+  }) =>
+    request<{ conversation_id: string }>("/api/v1/conversations", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  sendConversationMessage: (conversationId: string, message: string) =>
+    request<ConversationTurnResponse>(
+      `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages`,
+      { method: "POST", body: JSON.stringify({ message }) },
+    ),
+  getConversation: (conversationId: string) =>
+    request<ConversationInfo>(
+      `/api/v1/conversations/${encodeURIComponent(conversationId)}`,
+    ),
 };

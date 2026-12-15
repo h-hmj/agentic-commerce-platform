@@ -78,6 +78,9 @@ POST /api/v1/approvals/{approval_id}/approve
 POST /api/v1/approvals/{approval_id}/reject
 GET  /api/v1/workflows/{workflow_id}
 POST /api/v1/workflows/{workflow_id}/resume
+POST /api/v1/conversations
+POST /api/v1/conversations/{conversation_id}/messages
+GET  /api/v1/conversations/{conversation_id}
 ```
 
 `GET /api/v1/mcp/info` 是阶段八只读元数据接口，不执行 MCP 工具。前端展示工具
@@ -142,6 +145,8 @@ http://localhost:5173
 - 商品卡片与规则解释；展示检索来源和检索分数。
 - 勾选 2–3 件商品后并排对比价格、库存、类目、标签、解释和检索分数。
 - 最近 5 条推荐历史保存在当前浏览器，只存摘要和 workflow 编号，可重新从后端恢复。
+- 多轮会话：会话由后端进程内存维护，支持“再便宜一点”“预算 100”“只看有货的”
+  等确定性追问，并复用真实 workflow。
 - 空结果时调用真实 `POST /api/v1/catalog/search` 展示“目录中的其他商品”，
   并明确标注不是本次工作流推荐结果；类目和价格范围会用于这次兜底浏览。
 - 风险评估。
@@ -190,7 +195,7 @@ npm run test
 npm run build
 ```
 
-实际结果：24 passed（Vitest + React Testing Library）。测试覆盖 API Client、
+实际结果：26 passed（Vitest + React Testing Library）。测试覆盖 API Client、
 HTTP 错误、网络/超时、approve/reject/resume、Trace 脱敏、长文本截断、
 商品/风险/MCP/审批组件、loading 防重复提交。
 
