@@ -69,6 +69,12 @@ class ProductExplanation(PlatformModel):
     price_reason: str = Field(min_length=1, max_length=200)
     inventory_reason: str = Field(min_length=1, max_length=200)
     retrieval_source: str | None = Field(default=None, max_length=64)
+    retrieval_score: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Semantic retrieval score when the catalog path supplied one.",
+    )
     rule_version: str = Field(default="rec-rules-v1", min_length=1, max_length=32)
     explanation_source: Literal["rule_based"] = "rule_based"
 

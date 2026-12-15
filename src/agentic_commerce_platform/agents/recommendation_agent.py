@@ -161,6 +161,7 @@ class RecommendationAgent(BaseAgent):
             price_reason=price_reason,
             inventory_reason=inventory_reason,
             retrieval_source=request.retrieval_sources.get(product.product_id),
+            retrieval_score=request.retrieval_scores.get(product.product_id),
             rule_version="rec-rules-v1",
         )
 

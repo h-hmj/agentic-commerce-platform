@@ -10,6 +10,8 @@ import type {
 } from "../api/types";
 import { ApprovalPanel } from "./ApprovalPanel";
 import { CatalogFallbackPanel } from "./CatalogFallbackPanel";
+import { ComparisonPanel } from "./ComparisonPanel";
+import { HistoryPanel } from "./HistoryPanel";
 import { McpPanel } from "./McpPanel";
 import { ProductList } from "./ProductList";
 import { RequestForm } from "./RequestForm";
@@ -74,6 +76,66 @@ describe("frontend components", () => {
   it("renders empty product state", () => {
     render(<ProductList products={[]} explanations={{}} />);
     expect(screen.getByText(/空商品列表/)).toBeInTheDocument();
+  });
+
+  it("renders side-by-side comparison for two products", () => {
+    const second: Product = {
+      ...product,
+      product_id: "p-008",
+      name: "数据科学入门",
+      price: "129.00",
+    };
+    const explanation = {
+      product_id: "p-001",
+      reasons: ["semantic retrieval score 0.4"],
+      matched_profile_tags: ["python"],
+      matched_product_tags: ["python"],
+      price_reason: "价格在画像区间内",
+      inventory_reason: "库存充足",
+      retrieval_source: "vector",
+      retrieval_score: 0.4,
+      rule_version: "rec-rules-v1",
+      explanation_source: "rule_based",
+    };
+    render(
+      <ComparisonPanel
+        products={[product, second]}
+        explanations={{ "p-001": explanation }}
+        selectedIds={["p-001", "p-008"]}
+        onClear={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByText("数据科学入门")).toBeInTheDocument();
+    expect(screen.getByText("检索来源 / 分数")).toBeInTheDocument();
+  });
+
+  it("renders local recommendation history with restore action", () => {
+    const onRestore = vi.fn();
+    render(
+      <HistoryPanel
+        entries={[
+          {
+            request_id: "wf-1",
+            user_id: "u-demo-001",
+            query: "Python 书籍",
+            category: "",
+            min_price: "40",
+            max_price: "99",
+            num_items: 3,
+            hitl_demo: false,
+            created_at: "2026-01-01T00:00:00Z",
+            status: "success",
+            product_count: 1,
+          },
+        ]}
+        loading={false}
+        onRestore={onRestore}
+        onClear={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Python 书籍")).toBeInTheDocument();
+    expect(screen.getByText(/成功/)).toBeInTheDocument();
   });
 
   it("labels catalog fallback as not a workflow recommendation", () => {

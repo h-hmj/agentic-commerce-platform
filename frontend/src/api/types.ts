@@ -46,6 +46,7 @@ export interface ProductExplanation {
   price_reason: string;
   inventory_reason: string;
   retrieval_source?: string | null;
+  retrieval_score?: number | null;
   rule_version: string;
   explanation_source: string;
 }

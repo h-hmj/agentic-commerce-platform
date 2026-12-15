@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, ApiError, apiBaseLabel } from "../api/client";
 import type {
   ApprovalRequest,
@@ -13,9 +13,11 @@ import type {
 import { providerLabel, statusLabel } from "../format";
 import { ApprovalPanel } from "../components/ApprovalPanel";
 import { CatalogFallbackPanel } from "../components/CatalogFallbackPanel";
+import { ComparisonPanel } from "../components/ComparisonPanel";
 import { ErrorAlert } from "../components/ErrorAlert";
 import { ExplanationPanel } from "../components/ExplanationPanel";
 import { HealthPanel } from "../components/HealthPanel";
+import { HistoryPanel, type HistoryEntry } from "../components/HistoryPanel";
 import { McpPanel } from "../components/McpPanel";
 import { ProductList } from "../components/ProductList";
 import { RequestForm as RequestFormView } from "../components/RequestForm";
@@ -27,6 +29,26 @@ import { WorkflowStatus } from "../components/WorkflowStatus";
 function parseOptionalPrice(value: string): number | null {
   const parsed = Number(value);
   return value.trim() && Number.isFinite(parsed) ? parsed : null;
+}
+
+const HISTORY_KEY = "acp.history.v1";
+
+function loadHistory(): HistoryEntry[] {
+  try {
+    const raw = window.localStorage.getItem(HISTORY_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? (parsed as HistoryEntry[]).slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistHistory(entries: HistoryEntry[]): void {
+  try {
+    window.localStorage.setItem(HISTORY_KEY, JSON.stringify(entries.slice(0, 5)));
+  } catch {
+    // A disabled/full localStorage must not break recommendation.
+  }
 }
 
 const INITIAL_FORM: RequestForm = {
@@ -45,11 +67,38 @@ export function Dashboard() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [workflow, setWorkflow] = useState<WorkflowResponse | null>(null);
   const [fallbackProducts, setFallbackProducts] = useState<Product[]>([]);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [traces, setTraces] = useState<TraceResponse[]>([]);
   const [approval, setApproval] = useState<ApprovalRequest | null>(null);
   const [mcpInfo, setMcpInfo] = useState<McpInfo | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
+
+  useEffect(() => {
+    setHistory(loadHistory());
+  }, []);
+
+  const saveHistory = (result: WorkflowResponse, sourceForm: RequestForm) => {
+    const entry: HistoryEntry = {
+      request_id: result.request_id,
+      user_id: sourceForm.user_id,
+      query: sourceForm.query,
+      category: sourceForm.category,
+      min_price: sourceForm.min_price,
+      max_price: sourceForm.max_price,
+      num_items: sourceForm.num_items,
+      hitl_demo: sourceForm.hitl_demo,
+      created_at: new Date().toISOString(),
+      status: result.workflow_status,
+      product_count: result.products.length,
+    };
+    setHistory((previous) => {
+      const next = [entry, ...previous.filter((item) => item.request_id !== entry.request_id)].slice(0, 5);
+      persistHistory(next);
+      return next;
+    });
+  };
 
   const loadTraces = async (result: WorkflowResponse) => {
     const settled = await Promise.allSettled(
@@ -62,9 +111,15 @@ export function Dashboard() {
     );
   };
 
-  const applyWorkflow = async (result: WorkflowResponse) => {
+  const applyWorkflow = async (result: WorkflowResponse, sourceForm: RequestForm = form) => {
     setWorkflow(result);
+    setCompareIds((previous) =>
+      previous.filter((productId) =>
+        result.products.some((product) => product.product_id === productId),
+      ),
+    );
     if (result.products.length > 0) setFallbackProducts([]);
+    saveHistory(result, sourceForm);
     await loadTraces(result);
     if (result.approval_id) {
       try {
@@ -81,6 +136,7 @@ export function Dashboard() {
     if (loading) return;
     setLoading(true);
     setError(null);
+    setCompareIds([]);
     try {
       const currentHealth = await api.health();
       setHealth(currentHealth);
@@ -133,16 +189,63 @@ export function Dashboard() {
     }
   };
 
+  const restore = async (entry: HistoryEntry) => {
+    if (loading) return;
+    const restoredForm: RequestForm = {
+      user_id: entry.user_id,
+      query: entry.query,
+      category: entry.category,
+      min_price: entry.min_price,
+      max_price: entry.max_price,
+      num_items: entry.num_items,
+      hitl_demo: entry.hitl_demo,
+    };
+    setForm(restoredForm);
+    setLoading(true);
+    setError(null);
+    setCompareIds([]);
+    try {
+      const [currentHealth, currentProfile, currentMcp] = await Promise.all([
+        api.health(),
+        api.profile(entry.user_id).catch(() => null),
+        api.mcpInfo().catch(() => null),
+      ]);
+      setHealth(currentHealth);
+      setProfile(currentProfile);
+      setMcpInfo(currentMcp);
+      await applyWorkflow(await api.workflow(entry.request_id), restoredForm);
+    } catch (nextError) {
+      setError(nextError as ApiError);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const clear = () => {
     setForm(INITIAL_FORM);
     setHealth(null);
     setProfile(null);
     setWorkflow(null);
     setFallbackProducts([]);
+    setCompareIds([]);
     setTraces([]);
     setApproval(null);
     setMcpInfo(null);
     setError(null);
+  };
+
+  const toggleCompare = (productId: string) => {
+    setCompareIds((previous) => {
+      if (previous.includes(productId)) {
+        return previous.filter((id) => id !== productId);
+      }
+      return previous.length >= 3 ? previous : [...previous, productId];
+    });
+  };
+
+  const clearHistory = () => {
+    setHistory([]);
+    persistHistory([]);
   };
 
   const onApproval = (value: ApprovalRequest) => setApproval(value);
@@ -174,6 +277,12 @@ export function Dashboard() {
             onSubmit={recommend}
             onClear={clear}
           />
+          <HistoryPanel
+            entries={history}
+            loading={loading}
+            onRestore={restore}
+            onClear={clearHistory}
+          />
           <div className="panel side-note">
             <h3>连接</h3>
             <code>{apiBaseLabel}</code>
@@ -189,7 +298,18 @@ export function Dashboard() {
           <WorkflowStatus workflow={workflow} />
           {workflow && (
             <>
-              <ProductList products={workflow.products} explanations={workflow.explanations} />
+              <ProductList
+                products={workflow.products}
+                explanations={workflow.explanations}
+                selectedIds={compareIds}
+                onToggleCompare={toggleCompare}
+              />
+              <ComparisonPanel
+                products={workflow.products}
+                explanations={workflow.explanations}
+                selectedIds={compareIds}
+                onClear={() => setCompareIds([])}
+              />
               <CatalogFallbackPanel products={fallbackProducts} />
               <ExplanationPanel explanations={workflow.explanations} />
               <RiskPanel risk={workflow.risk_assessment} />

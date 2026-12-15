@@ -101,6 +101,9 @@ approval_id
 approval_status
 ```
 
+`explanations.<product_id>` 新增可选 `retrieval_score`（0–1 的语义检索分数），
+用于前端展示检索来源和分数；旧响应缺少该字段时前端仍可正常显示。
+
 原有字段语义不变。
 
 ## 状态
