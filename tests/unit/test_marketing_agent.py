@@ -218,6 +218,49 @@ async def test_each_copy_uses_its_own_product_id() -> None:
     assert "数据科学入门" in output.copies[1].copy_text
 
 
+async def test_marketing_batches_one_llm_call_for_multiple_products() -> None:
+    """Five products must not trigger five sequential marketing LLM calls."""
+
+    class CountingProvider:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def generate(
+            self,
+            prompt: str,
+            *,
+            system_prompt: str | None = None,
+            metadata: dict[str, Any] | None = None,
+        ) -> str:
+            self.calls += 1
+            return "为你精选"
+
+    products = [
+        make_product(
+            f"batch-{index}",
+            name=f"Python 书籍 {index}",
+            category="books",
+            price="99.00",
+        )
+        for index in range(5)
+    ]
+    provider = CountingProvider()
+    agent = MarketingAgent(provider)
+    output = parse_output(
+        await agent.run(
+            request=MarketingInput(
+                user_profile=make_profile(),
+                products=products,
+            )
+        ),
+        MarketingOutput,
+    )
+
+    assert provider.calls == 1
+    assert len(output.copies) == 5
+    assert all(copy.provider is MarketingProvider.MOCK for copy in output.copies)
+
+
 async def test_empty_products_return_empty_copies() -> None:
     """No products means no LLM call is required and no copies are returned."""
     agent = MarketingAgent(MockLLMProvider(fail=True))

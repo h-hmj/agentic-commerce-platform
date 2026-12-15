@@ -63,12 +63,14 @@ class MarketingAgent(BaseAgent):
             raise ValueError("MarketingAgent requires a MarketingInput via 'request'")
 
         style = request.style or self._select_style(request)
-        copies: list[MarketingCopy] = []
-        degraded = False
-        for product in request.products:
-            copy, copy_degraded = await self._build_copy(product, style)
-            copies.append(copy)
-            degraded = degraded or copy_degraded
+        # One safe lead is selected for the whole batch. Per-product facts still
+        # come from deterministic templates, but N products no longer require N
+        # sequential LLM calls.
+        lead, degraded = await self._select_safe_lead(style, len(request.products))
+        copies = [
+            self._build_copy(product, style, lead=lead)
+            for product in request.products
+        ]
         output = MarketingOutput(copies=copies, style=style, degraded=degraded)
         return AgentResult(
             agent_name=self.name,
@@ -77,17 +79,14 @@ class MarketingAgent(BaseAgent):
             data=output.model_dump(mode="json", by_alias=True),
         )
 
-    async def _build_copy(
+    async def _select_safe_lead(
         self,
-        product: Product,
         style: MarketingStyle,
-    ) -> tuple[MarketingCopy, bool]:
-        """Generate one copy item and flag whether the LLM path degraded."""
-        fallback_copy = self._template_copy(product, style)
-        copy_text = fallback_copy
-        provider = MarketingProvider.RULE_BASED
-        degraded = False
-
+        product_count: int,
+    ) -> tuple[str | None, bool]:
+        """Select one whitelisted lead for the whole batch, or degrade once."""
+        if product_count <= 0:
+            return None, False
         prompt = (
             f"为{style.value}风格选择一句简短开场语。"
             f"只能从以下短语中选择一个：{'、'.join(_SAFE_LLM_LEADS)}。"
@@ -104,35 +103,43 @@ class MarketingAgent(BaseAgent):
                     "phase": "phase-2",
                     "agent": self.name,
                     "style": style.value,
-                    "product_id": product.product_id,
+                    "product_count": product_count,
+                    "batch": True,
                 },
             )
         except ExternalServiceError as exc:
-            degraded = True
             logger.warning(
                 "marketing_llm_fallback: %s",
                 exc,
                 extra={"agent_name": self.name},
             )
-        else:
-            normalized_candidate = candidate.strip().strip("。.!！")
-            if normalized_candidate in _SAFE_LLM_LEADS:
-                copy_text = f"{normalized_candidate}。{fallback_copy}"
-                provider = MarketingProvider.MOCK
+            return None, True
+        normalized_candidate = candidate.strip().strip("。.!！")
+        if normalized_candidate in _SAFE_LLM_LEADS:
+            return normalized_candidate, False
+        return None, False
 
+    def _build_copy(
+        self,
+        product: Product,
+        style: MarketingStyle,
+        *,
+        lead: str | None,
+    ) -> MarketingCopy:
+        """Build one copy from templates plus the already-selected safe lead."""
+        fallback_copy = self._template_copy(product, style)
+        copy_text = f"{lead}。{fallback_copy}" if lead else fallback_copy
+        provider = MarketingProvider.MOCK if lead else MarketingProvider.RULE_BASED
         warnings = [
             f"risk_term:{term}" for term in _PROHIBITED_TERMS if term in copy_text
         ]
-        return (
-            MarketingCopy(
-                product_id=product.product_id,
-                copy_text=copy_text,
-                style=style,
-                compliance_passed=not warnings,
-                warnings=warnings,
-                provider=provider,
-            ),
-            degraded,
+        return MarketingCopy(
+            product_id=product.product_id,
+            copy_text=copy_text,
+            style=style,
+            compliance_passed=not warnings,
+            warnings=warnings,
+            provider=provider,
         )
 
     @staticmethod

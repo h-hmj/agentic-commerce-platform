@@ -265,6 +265,7 @@ Catalog、Inventory、Recommendation 的核心规则明确不依赖 LLM 输出�
 - UserProfileAgent 的 LLM 失败会降级到规则画像。
 - MarketingAgent 的 LLM 失败会降级到规则文案。
 - MarketingAgent 不接受任意 LLM 文本作为商品描述，只接受安全开场语白名单。
+- 每批商品只调用一次 LLM 选择安全开场语，再应用到本批所有商品；避免 N 个商品产生 N 次顺序调用。
 
 ### 内存演示数据
 
