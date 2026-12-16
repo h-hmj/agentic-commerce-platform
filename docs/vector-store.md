@@ -45,9 +45,11 @@ VECTOR_COLLECTION_NAME=products
 
 然后重启 FastAPI。启动时会把当前目录商品重新写入 Qdrant collection。
 
-> 当前仓库默认 `docker-compose.qdrant.yml` 使用 `qdrant/qdrant:latest`，
-> 只提供服务编排；本阶段没有声称已经在本机 Docker daemon 上实际启动并验证 Qdrant。
-> 离线测试使用 `qdrant-client` 的内存模式验证 adapter 的 upsert/search/delete/count。
+> 本机已用 `docker-compose.qdrant.yml` 启动 `qdrant/qdrant:latest`，容器状态 healthy。
+> 后端切换到 `VECTOR_STORE_TYPE=qdrant` 后，`products` collection 自动写入 15 个
+> 64 维向量，workflow 检索来源为 vector。
+> 离线单元测试使用 `qdrant-client` 的内存模式验证 adapter 的
+> upsert/search/delete/count。
 
 ## 3. 适配器
 

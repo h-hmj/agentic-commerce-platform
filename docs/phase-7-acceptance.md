@@ -4,7 +4,7 @@
 >
 > 结论：阶段七的安装文档、统一 Demo、性能/并发 smoke check、最终架构文档和验收脚本
 > 已完成。当前开发环境通过测试；完全离线的验收环境仍需要验收方提供同平台 wheelhouse。
-> 本机 Docker daemon 不可用，未完成镜像构建/启动验证。
+> 本机 Docker daemon 可用；阶段七镜像构建/API 容器验证见第 11 节，阶段八 Qdrant 容器验证见第 8 节。
 
 ## 1. 环境准备
 
@@ -169,7 +169,9 @@ MCP 展示使用新增只读 `GET /api/v1/mcp/info`，不执行 MCP 工具，不
 - 新增 `/health` 的 `vector_store_type` 字段，不主动探测 Qdrant 连接。
 - `docker-compose.qdrant.yml` 提供 Qdrant 服务编排。
 - 使用 `qdrant-client` 内存模式验证 upsert/search/delete/count、阈值和重复 upsert。
-- 本机未验证真实 Qdrant 容器：当前环境无法确认 Docker daemon/Qdrant 镜像可用。
+- 本机已通过 Docker Compose 启动 `qdrant/qdrant:latest`，容器状态 healthy；
+  `products` collection 有 15 个 64 维向量；workflow 实际返回 3 个商品，
+  检索来源为 vector。
 
 ## 9. API/MCP/HITL 验证
 
