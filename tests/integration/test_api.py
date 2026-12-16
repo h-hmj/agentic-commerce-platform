@@ -27,6 +27,7 @@ def test_health_endpoint(client: TestClient) -> None:
         "llm_configured": True,
         "redis_configured": False,
         "database_configured": True,
+        "vector_store_type": "local",
         "trace_store_status": "memory",
         "security_enabled": True,
         "evaluation_enabled": True,

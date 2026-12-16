@@ -45,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\preflight.ps1
 ```
 
 ```text
-340 passed, 1 skipped, 1 warning in 15.97s
+342 passed, 1 skipped, 1 warning in 18.59s
 ```
 
 ```powershell
@@ -64,7 +64,7 @@ $env:RUN_REDIS_INTEGRATION = "1"
 ```
 
 ```text
-341 passed, 1 warning (with real Redis)
+343 passed, 1 warning (with real Redis)
 ```
 
 ## 3. Ruff
@@ -159,7 +159,19 @@ tests/integration/test_phase7_performance.py
 
 MCP 展示使用新增只读 `GET /api/v1/mcp/info`，不执行 MCP 工具，不伪造 MCP 调用。
 
-## 8. API/MCP/HITL 验证
+## 8. Qdrant 向量存储
+
+阶段八新增 `QdrantVectorStore` 适配现有 `VectorStore` 协议：
+
+- `VECTOR_STORE_TYPE=local` 保持原有 SQLite/内存行为。
+- `VECTOR_STORE_TYPE=qdrant` 使用 Qdrant collection。
+- 商品 `product_id` 通过确定性 UUID 映射为 Qdrant point id，真实 ID 保存在 payload。
+- 新增 `/health` 的 `vector_store_type` 字段，不主动探测 Qdrant 连接。
+- `docker-compose.qdrant.yml` 提供 Qdrant 服务编排。
+- 使用 `qdrant-client` 内存模式验证 upsert/search/delete/count、阈值和重复 upsert。
+- 本机未验证真实 Qdrant 容器：当前环境无法确认 Docker daemon/Qdrant 镜像可用。
+
+## 9. API/MCP/HITL 验证
 
 API 全部旧路径保留，新增审批/恢复路径与阶段六一致。
 
@@ -184,7 +196,7 @@ HITL 已验证：
 - 未授权 403。
 - 不存在 404。
 
-## 9. 安全检查
+## 10. 安全检查
 
 - 未发现真实 API Key、密码、Token 或 Cookie 硬编码。
 - `.env.example` Key 为空。
@@ -196,7 +208,7 @@ HITL 已验证：
 - 未修改旧 API 语义。
 - `test_phase7_safety.py` 检查模板、Dockerfile、gitignore 和文档路径。
 
-## 10. Docker
+## 11. Docker
 
 实际结果：
 
@@ -216,7 +228,7 @@ HITL 已验证：
 
 不能声称“MCP HTTP 宿主联调完成”；API 容器和镜像构建则已实际完成。
 
-## 11. 文档
+## 12. 文档
 
 - `README.md`：项目入口、架构、安装、Demo、Benchmark、测试、限制、求职建议。
 - `docs/architecture.md`：10 张实际 Mermaid 图。
@@ -224,7 +236,7 @@ HITL 已验证：
 - `docs/phase-7-acceptance.md`：本文件。
 - `docs/api.md`、`docs/mcp.md`、`docs/hitl.md`、`docs/development-setup.md`。
 
-## 12. 未验证
+## 13. 未验证
 
 - 完全离线且无 wheelhouse 的安装（必须准备 wheelhouse）。
 - MCP streamable HTTP 宿主端口 ClientSession；容器内 initialize 已成功，stdio 已实测。
@@ -233,7 +245,7 @@ HITL 已验证：
 - 真实 PostgreSQL/MySQL。
 - 生产 RBAC、持久化审批/checkpoint/Trace、分布式部署、SLA。
 
-## 13. 交付判断
+## 14. 交付判断
 
 代码、当前环境测试、Demo、MCP stdio 和 HITL 具备演示和求职展示条件。
 正式离线验收仍要求验收方准备 wheelhouse；Docker 需在 daemon 可用环境补验。

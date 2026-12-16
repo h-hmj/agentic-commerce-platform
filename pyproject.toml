@@ -22,6 +22,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+qdrant = [
+    "qdrant-client>=1.10,<2.0",
+]
+
 dev = [
     # Build tools are also listed so an already-bootstrapped environment has
     # the complete toolchain used by --no-build-isolation installs.

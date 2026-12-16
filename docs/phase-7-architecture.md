@@ -114,6 +114,7 @@ docs/mcp.md                MCP 使用
 docs/hitl.md               HITL 流程
 docs/frontend.md           React 前端
 frontend/README.md         前端启动/边界
+docs/vector-store.md       本地向量与 Qdrant
 docs/development-setup.md  安装/离线
 docs/phase-5-architecture.md
 docs/phase-6-architecture.md

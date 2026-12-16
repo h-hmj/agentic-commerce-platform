@@ -72,6 +72,9 @@ def test_development_defaults_require_no_external_configuration(
     assert settings.embedding_model == "deterministic-hash-v1"
     assert settings.embedding_dimensions == 64
     assert settings.vector_store_type == "local"
+    assert settings.qdrant_url == "http://127.0.0.1:6333"
+    assert settings.qdrant_api_key.get_secret_value() == ""
+    assert settings.qdrant_timeout_seconds == 10.0
     assert settings.retrieval_top_k == 8
     assert settings.retrieval_score_threshold == 0.05
 

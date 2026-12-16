@@ -95,7 +95,7 @@ Trace 增强、离线评估和 Dockerfile。阶段六增加官方 MCP SDK 实现
   - 最终响应聚合。
 - 三个内存 Repository 和集中演示数据。
 - 阶段四 SQLAlchemy 2.x 数据层：商品、库存、用户、行为、画像、向量表。
-- Redis/InMemory 记忆适配器、确定性 Embedding、本地向量索引和 RAG。
+- Redis/InMemory 记忆适配器、确定性 Embedding、本地向量索引或 Qdrant，以及 RAG。
 - 画像持久化、缓存、实时行为优先级与降级警告。
 - 阶段 4.5：
   - `MockLLMProvider` 离线文本 + 可控 tool-call 协议。
@@ -577,7 +577,7 @@ curl -X POST http://127.0.0.1:8000/api/v1/workflow/recommend \
 | `infrastructure/data/demo_data.py` | 集中 phase-2 in-memory demo data |
 | `infrastructure/database/` | SQLAlchemy 表、Repository、种子和迁移入口 |
 | `infrastructure/cache/` | Redis/InMemory 记忆适配器 |
-| `infrastructure/vector_store/` | 确定性 Embedding 和本地向量索引 |
+| `infrastructure/vector_store/` | 确定性 Embedding、本地向量索引和 Qdrant adapter |
 | `infrastructure/security/checker.py` | 基础 Prompt 风险检测 |
 | `tools/security.py` | capability、data_scope、失败预算 |
 | `evaluation/` | 离线评估数据集、Runner 和 CLI |
@@ -877,7 +877,7 @@ tests/regression/test_phase1_phase2_compatibility.py
 当前实际结果：
 
 ```text
-340 passed, 1 skipped, 1 warning
+342 passed, 1 skipped, 1 warning
 ```
 
 唯一 warning 是第三方 FastAPI/Starlette TestClient 对 httpx 的弃用提示，不是项目
@@ -888,7 +888,7 @@ tests/regression/test_phase1_phase2_compatibility.py
 ```powershell
 $env:RUN_REDIS_INTEGRATION = "1"
 .\.venv\Scripts\python.exe -m pytest -q
-# 341 passed, 1 warning
+# 343 passed, 1 warning
 ```
 
 真实 LLM 测试不需要 API Key：新增测试使用 `httpx.MockTransport` 验证 HTTP 协议、
@@ -1025,6 +1025,7 @@ npm run build
 - [API](docs/api.md)
 - [React 前端](docs/frontend.md)
 - [frontend/README](frontend/README.md)
+- [向量存储：本地与 Qdrant](docs/vector-store.md)
 - [MCP](docs/mcp.md)
 - [HITL](docs/hitl.md)
 - [安装/离线 wheelhouse](docs/development-setup.md)

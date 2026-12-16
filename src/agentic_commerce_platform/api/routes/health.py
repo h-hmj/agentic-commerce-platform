@@ -37,6 +37,10 @@ class HealthResponse(BaseModel):
         default=True,
         description="Whether a database URL is configured; no connection probe is made.",
     )
+    vector_store_type: Literal["local", "qdrant"] = Field(
+        default="local",
+        description="Configured vector store; health does not probe Qdrant.",
+    )
     trace_store_status: Literal["memory"] = Field(
         default="memory",
         description="Execution traces are bounded in-process storage.",
@@ -99,6 +103,7 @@ async def health(
         llm_configured=llm_configured,
         redis_configured=settings.redis_enabled,
         database_configured=bool(settings.database_url),
+        vector_store_type=settings.vector_store_type,
         security_enabled=settings.security_check_enabled,
         evaluation_enabled=settings.evaluation_enabled,
         mcp_enabled=settings.mcp_enabled,

@@ -29,6 +29,9 @@ FastAPI OpenAPI：`http://127.0.0.1:8000/docs`。
 | GET | `/api/v1/traces/{trace_id}` | 内存执行轨迹，404 不存在 |
 | GET | `/api/v1/mcp/info` | MCP 演示元数据；不执行工具 |
 
+`/health` 额外返回 `vector_store_type`（`local` 或 `qdrant`），仅表示配置，
+不主动连接 Qdrant。Qdrant 配置与启动方式见 [向量存储文档](vector-store.md)。
+
 ### 前端演示字段
 
 `POST /api/v1/workflow/recommend` 的 `context.demo_high_risk=true` 是显式演示开关：

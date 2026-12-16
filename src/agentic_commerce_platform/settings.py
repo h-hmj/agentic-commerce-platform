@@ -295,9 +295,25 @@ class Settings(BaseSettings):
         max_length=80,
         description="Prefix applied to every Redis key.",
     )
-    vector_store_type: Literal["local"] = Field(
+    vector_store_type: Literal["local", "qdrant"] = Field(
         default="local",
-        description="Local vector store implementation.",
+        description="Vector store implementation: local SQLite/in-memory or Qdrant.",
+    )
+    qdrant_url: str = Field(
+        default="http://127.0.0.1:6333",
+        min_length=1,
+        max_length=500,
+        description="Qdrant HTTP endpoint used when vector_store_type=qdrant.",
+    )
+    qdrant_api_key: SecretStr = Field(
+        default_factory=lambda: SecretStr(""),
+        description="Optional Qdrant API key; empty for local development.",
+    )
+    qdrant_timeout_seconds: float = Field(
+        default=10.0,
+        gt=0,
+        le=120.0,
+        description="Qdrant client timeout in seconds.",
     )
     vector_collection_name: str = Field(
         default="products",

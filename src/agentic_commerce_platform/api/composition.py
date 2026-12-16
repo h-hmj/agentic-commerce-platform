@@ -52,6 +52,7 @@ from agentic_commerce_platform.infrastructure.security.checker import (
 from agentic_commerce_platform.infrastructure.vector_store import (
     DeterministicEmbeddingProvider,
     InMemoryVectorStore,
+    QdrantVectorStore,
     SQLiteVectorStore,
 )
 from agentic_commerce_platform.orchestration.supervisor import (
@@ -169,6 +170,14 @@ def build_phase4_resources(
             {behavior.user_id for behavior in DEMO_BEHAVIORS}
         )
         vector_store = InMemoryVectorStore()
+
+    if settings.vector_store_type == "qdrant":
+        vector_store = QdrantVectorStore(
+            url=settings.qdrant_url,
+            collection=settings.vector_collection_name,
+            api_key=settings.qdrant_api_key.get_secret_value() or None,
+            timeout_seconds=settings.qdrant_timeout_seconds,
+        )
 
     memory_store = _build_memory_store(settings)
     trace_store = InMemoryTraceStore(max_entries=settings.trace_max_items)

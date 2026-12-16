@@ -7,6 +7,7 @@ export interface HealthResponse {
   llm_configured: boolean;
   redis_configured: boolean;
   database_configured: boolean;
+  vector_store_type: "local" | "qdrant";
   trace_store_status: string;
   security_enabled: boolean;
   evaluation_enabled: boolean;
