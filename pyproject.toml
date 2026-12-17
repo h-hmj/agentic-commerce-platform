@@ -33,7 +33,7 @@ dev = [
     "wheel>=0.42",
     "pytest>=8.2,<10.0",
     "pytest-asyncio>=0.23,<2.0",
-    "ruff>=0.6,<1.0",
+    "ruff>=0.15,<0.16",
 ]
 
 [tool.setuptools]
