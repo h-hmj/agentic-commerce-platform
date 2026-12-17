@@ -44,6 +44,8 @@ class QdrantVectorStore:
                 url=url,
                 api_key=api_key or None,
                 timeout=max(1, int(timeout_seconds)),
+                # Local Qdrant must not be sent through a desktop HTTP proxy.
+                trust_env=False,
             )
         self._client = client
 

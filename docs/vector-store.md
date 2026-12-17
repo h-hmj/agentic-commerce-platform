@@ -78,6 +78,8 @@ Qdrant 使用 `Distance.COSINE`。由于 Qdrant 的 point id 需要整数或 UUI
 - `VECTOR_STORE_TYPE=qdrant`：使用 Qdrant。
 - Qdrant 未启动时，应用启动阶段的索引会记录警告；检索可能返回空结果或走既有降级路径。
 - `/health` 会展示 `vector_store_type`，但不会主动探测 Qdrant 连接。
+- Qdrant client 使用 `trust_env=False`，避免桌面 HTTP 代理把本机 `127.0.0.1:6333`
+  请求转发到代理后返回 502。
 - Qdrant API Key 使用 `SecretStr`，不会出现在健康响应或日志中。
 
 ## 5. 边界
