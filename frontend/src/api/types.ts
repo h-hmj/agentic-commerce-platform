@@ -211,6 +211,8 @@ export interface ConversationTurnResponse {
   turn_index: number;
   assistant_message: string;
   query: string;
+  intent: string;
+  intent_source: "llm" | "rule";
   context: {
     category?: string | null;
     min_price?: number | null;

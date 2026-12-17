@@ -134,7 +134,7 @@ Trace 增强、离线评估和 Dockerfile。阶段六增加官方 MCP SDK 实现
   - 普通推荐、审批批准/拒绝、错误/降级、空结果和截断展示。
   - 空结果时通过真实 catalog API 提供目录兜底，并明确标注不是工作流推荐结果。
   - 支持 2–3 件商品并排对比、最近 5 条推荐历史，以及检索来源/检索分数展示。
-  - 支持多轮会话：再便宜一点、预算调整、只看有货等追问复用真实工作流。
+  - 支持多轮会话：优先由 LLM 输出结构化意图，失败时回退规则解析；支持再便宜一点、预算调整、只看有货等追问。
   - 展示 MarketingAgent 生成的营销文案、风格、合规状态和来源。
   - 早期 Streamlit 前端已删除，不再作为最终前端。
 - 阶段一 skeleton API 继续兼容。
@@ -877,18 +877,18 @@ tests/regression/test_phase1_phase2_compatibility.py
 当前实际结果：
 
 ```text
-342 passed, 1 skipped, 1 warning
+348 passed, 1 skipped, 2 warnings
 ```
 
-唯一 warning 是第三方 FastAPI/Starlette TestClient 对 httpx 的弃用提示，不是项目
-测试失败。被跳过的 1 个测试是可选真实 Redis 集成测试。
+warning 来自第三方 FastAPI/Starlette TestClient 对 httpx 的弃用提示，以及 Qdrant 测试中
+客户端兼容性检查；不是项目测试失败。被跳过的 1 个测试是可选真实 Redis 集成测试。
 
 本机已实际验证真实 Redis：
 
 ```powershell
 $env:RUN_REDIS_INTEGRATION = "1"
 .\.venv\Scripts\python.exe -m pytest -q
-# 343 passed, 1 warning
+# 349 passed, 2 warnings
 ```
 
 真实 LLM 测试不需要 API Key：新增测试使用 `httpx.MockTransport` 验证 HTTP 协议、

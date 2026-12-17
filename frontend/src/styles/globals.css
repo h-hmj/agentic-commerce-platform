@@ -51,6 +51,7 @@ h1 { margin: 0; font-size: clamp(1.8rem, 3vw, 3rem); letter-spacing: -0.03em; }
 .chat-assistant { align-self: flex-start; background: #fff; border: 1px solid #e1e8f0; color: #213c53; }
 .chat-form { display: flex; gap: 8px; }
 .chat-form input { flex: 1; }
+.chat-meta { color: #7a8a9d; font-size: 10px; }
 
 .request-form { background: #fff; border: 1px solid #d7e0ea; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
 .request-form h2 { margin: 0; }

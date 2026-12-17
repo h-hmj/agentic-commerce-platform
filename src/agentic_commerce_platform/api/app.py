@@ -29,6 +29,9 @@ from agentic_commerce_platform.api.routes import (
 )
 from agentic_commerce_platform.infrastructure.llm import build_llm_provider
 from agentic_commerce_platform.infrastructure.observability.logging import configure_logging
+from agentic_commerce_platform.services.conversation_intent_service import (
+    ConversationIntentService,
+)
 from agentic_commerce_platform.services.conversation_service import ConversationService
 from agentic_commerce_platform.services.recommendation_service import RecommendationService
 from agentic_commerce_platform.settings import Settings, get_settings
@@ -103,7 +106,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.trace_store = resources.trace_store
     application.state.approval_service = resources.approval_service
     application.state.conversation_service = ConversationService(
-        resources.workflow_service
+        resources.workflow_service,
+        intent_service=ConversationIntentService(llm_provider),
     )
 
     register_exception_handlers(application)

@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import json
+from unittest.mock import patch
+
 from fastapi.testclient import TestClient
 
 from agentic_commerce_platform.api.app import create_app
+from agentic_commerce_platform.infrastructure.llm import MockLLMProvider
 from agentic_commerce_platform.settings import Settings
 
 
@@ -139,6 +143,46 @@ def test_first_message_budget_uses_initial_query_and_filters() -> None:
         assert body["query"] == "适合学习的 Python 书籍"
         assert body["context"]["max_price"] == 100.0
         assert all(float(product["price"]) <= 100 for product in body["workflow"]["products"])
+
+
+def test_conversation_uses_llm_intent_when_available() -> None:
+    """A valid structured LLM intent is used instead of the rule parser."""
+    response = json.dumps(
+        {
+            "intent": "max_price",
+            "query": "适合学习的 Python 书籍",
+            "min_price": None,
+            "max_price": 100,
+            "in_stock_only": False,
+            "confidence": 0.95,
+        },
+        ensure_ascii=False,
+    )
+    with patch(
+        "agentic_commerce_platform.api.app.build_llm_provider",
+        return_value=MockLLMProvider(response=response),
+    ):
+        app = create_app(_settings())
+        with TestClient(app) as client:
+            created = client.post(
+                "/api/v1/conversations",
+                json={
+                    "user_id": "u-demo-001",
+                    "query": "适合学习的 Python 书籍",
+                    "max_price": 300,
+                    "num_items": 3,
+                },
+            )
+            conversation_id = created.json()["conversation_id"]
+            turn = client.post(
+                f"/api/v1/conversations/{conversation_id}/messages",
+                json={"message": "预算 100"},
+            )
+            assert turn.status_code == 200
+            body = turn.json()
+            assert body["intent"] == "max_price"
+            assert body["intent_source"] == "llm"
+            assert body["context"]["max_price"] == 100.0
 
 
 def test_frontend_high_risk_flow_and_mcp_metadata() -> None:

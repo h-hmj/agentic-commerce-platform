@@ -45,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\preflight.ps1
 ```
 
 ```text
-342 passed, 1 skipped, 1 warning in 18.59s
+348 passed, 1 skipped, 2 warnings in 14.92s
 ```
 
 ```powershell
@@ -64,7 +64,7 @@ $env:RUN_REDIS_INTEGRATION = "1"
 ```
 
 ```text
-343 passed, 1 warning (with real Redis)
+349 passed, 2 warnings (with real Redis)
 ```
 
 ## 3. Ruff
@@ -152,7 +152,9 @@ tests/integration/test_phase7_performance.py
 - Vite 开发代理 `/api` 和 `/health` 到 8012。
 - 后端 CORS 默认只允许 localhost/127.0.0.1:5173，不使用 `*`。
 - 前端测试：27 passed（Vitest + React Testing Library）。
-- 多轮会话：首次需求、价格追问、会话历史和真实工作流复用。
+- 多轮会话：首次需求、价格追问、会话历史和真实工作流复用；LLM 结构化意图解析，
+  失败时回退规则解析，响应展示 `intent_source`。
+- LLM 意图解析只输出会话上下文更新，不生成商品/库存/价格事实。
 - 商品营销文案面板：文案、风格、合规状态和来源展示。
 - 手工浏览器验收：普通推荐、HITL pending、批准恢复、拒绝结束、商品对比、历史恢复。
 - 早期 Streamlit 前端已删除。

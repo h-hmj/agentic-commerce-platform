@@ -2,7 +2,17 @@ import { useEffect, useState } from "react";
 import { api, type ApiError } from "../api/client";
 import type { RequestForm, WorkflowResponse } from "../api/types";
 
-type ChatMessage = { role: "user" | "assistant"; content: string };
+type ChatMessage = { role: "user" | "assistant"; content: string; meta?: string };
+
+const INTENT_LABELS: Record<string, string> = {
+  query: "新需求",
+  cheaper: "再便宜一点",
+  max_price: "设置最高价",
+  min_price: "设置最低价",
+  clear_price: "清空价格",
+  in_stock: "只看有货",
+  rerun: "重新推荐",
+};
 
 export function ConversationPanel({
   form,
@@ -62,7 +72,13 @@ export function ConversationPanel({
       const turn = await api.sendConversationMessage(id, text);
       setMessages((previous) => [
         ...previous,
-        { role: "assistant", content: turn.assistant_message },
+        {
+          role: "assistant",
+          content: turn.assistant_message,
+          meta: `意图：${INTENT_LABELS[turn.intent] ?? turn.intent} · 来源：${
+            turn.intent_source === "llm" ? "LLM 解析" : "规则兜底"
+          }`,
+        },
       ]);
       setCurrentQuery(turn.query);
       setCurrentPrice(
@@ -111,6 +127,7 @@ export function ConversationPanel({
             <div className={`chat-message chat-${message.role}`} key={`${message.role}-${index}`}>
               <strong>{message.role === "user" ? "你" : "推荐助手"}</strong>
               <span>{message.content}</span>
+              {message.meta && <small className="chat-meta">{message.meta}</small>}
             </div>
           ))
         )}

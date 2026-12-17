@@ -12,6 +12,7 @@ from decimal import Decimal
 from agentic_commerce_platform.domain.conversation_models import (
     ConversationCreateRequest,
     ConversationCreateResponse,
+    ConversationIntent,
     ConversationMessage,
     ConversationResponse,
     ConversationTurnResponse,
@@ -21,6 +22,9 @@ from agentic_commerce_platform.domain.models import (
     RecommendationRequest,
 )
 from agentic_commerce_platform.orchestration.models import WorkflowRecommendationResponse
+from agentic_commerce_platform.services.conversation_intent_service import (
+    ConversationIntentService,
+)
 from agentic_commerce_platform.services.workflow_service import WorkflowService
 
 __all__ = ["ConversationService"]
@@ -56,8 +60,14 @@ class ConversationService:
     approvals, Trace, and tool execution remain the existing backend services.
     """
 
-    def __init__(self, workflow_service: WorkflowService) -> None:
+    def __init__(
+        self,
+        workflow_service: WorkflowService,
+        *,
+        intent_service: ConversationIntentService | None = None,
+    ) -> None:
         self._workflow = workflow_service
+        self._intent_service = intent_service
         self._conversations: dict[str, _Conversation] = {}
         self._lock = asyncio.Lock()
 
@@ -110,7 +120,21 @@ class ConversationService:
         message: str,
     ) -> ConversationTurnResponse:
         text = message.strip()
-        if not session.messages and not session.query:
+        intent_source = "rule"
+        llm_intent: ConversationIntent | None = None
+        if self._intent_service is not None:
+            llm_intent = await self._intent_service.parse(
+                text,
+                current_query=session.query,
+                category=session.category,
+                min_price=session.min_price,
+                max_price=session.max_price,
+                has_messages=bool(session.messages),
+            )
+        if llm_intent is not None:
+            intent = self._apply_intent(session, llm_intent, text)
+            intent_source = "llm"
+        elif not session.messages and not session.query:
             # The first turn is a query; retain price/category filters configured
             # when the conversation was created.
             session.query = text
@@ -150,6 +174,8 @@ class ConversationService:
             turn_index=len(session.messages) // 2,
             assistant_message=assistant,
             query=session.query,
+            intent=intent,
+            intent_source=intent_source,
             context={
                 "category": session.category,
                 "min_price": float(session.min_price) if session.min_price is not None else None,
@@ -157,6 +183,66 @@ class ConversationService:
             },
             workflow=result,
         )
+
+    @staticmethod
+    def _apply_intent(
+        session: _Conversation,
+        intent: ConversationIntent,
+        text: str,
+    ) -> str:
+        """Apply a validated LLM intent; it can change context, never products."""
+        if intent.intent == "clear_price":
+            session.min_price = None
+            session.max_price = None
+            return "clear_price"
+        if intent.intent == "max_price" and intent.max_price is not None:
+            session.max_price = intent.max_price
+            if session.min_price is not None and session.min_price > session.max_price:
+                session.min_price = None
+            return "max_price"
+        if intent.intent == "min_price" and intent.min_price is not None:
+            session.min_price = intent.min_price
+            if session.max_price is not None and session.min_price > session.max_price:
+                session.max_price = None
+            return "min_price"
+        if intent.intent == "cheaper":
+            if intent.max_price is not None:
+                session.max_price = intent.max_price
+            else:
+                base = session.max_price
+                if base is None and session.last_prices:
+                    base = max(session.last_prices)
+                if base is not None:
+                    session.max_price = (base * Decimal("0.9")).quantize(Decimal("0.01"))
+            if (
+                session.max_price is not None
+                and session.min_price is not None
+                and session.min_price > session.max_price
+            ):
+                session.min_price = None
+            return "cheaper"
+        if intent.intent == "in_stock":
+            return "in_stock"
+        if intent.intent == "rerun":
+            return "rerun"
+
+        session.query = (intent.query or text).strip()
+        if intent.category:
+            session.category = intent.category.strip() or None
+        if intent.min_price is not None:
+            session.min_price = intent.min_price
+        if intent.max_price is not None:
+            session.max_price = intent.max_price
+        if session.messages and intent.min_price is None and intent.max_price is None:
+            session.min_price = None
+            session.max_price = None
+        if (
+            session.min_price is not None
+            and session.max_price is not None
+            and session.min_price > session.max_price
+        ):
+            session.min_price = None
+        return "query"
 
     @staticmethod
     def _apply_message(session: _Conversation, text: str) -> str:
