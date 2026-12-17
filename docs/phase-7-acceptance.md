@@ -45,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\preflight.ps1
 ```
 
 ```text
-350 passed, 1 skipped, 2 warnings in 19.27s
+353 passed, 1 skipped, 2 warnings in 18.76s
 ```
 
 ```powershell
@@ -64,7 +64,7 @@ $env:RUN_REDIS_INTEGRATION = "1"
 ```
 
 ```text
-351 passed, 2 warnings (with real Redis)
+354 passed, 2 warnings (with real Redis)
 ```
 
 ## 3. Ruff

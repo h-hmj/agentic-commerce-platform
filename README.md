@@ -235,6 +235,61 @@ docker run --rm -p 8000:8000 agentic-commerce-platform:phase7
 和审批；Docker daemon 可用。MCP HTTP 容器也已启动，但宿主机端口映射的 ClientSession
 仍返回 502，不能声称 MCP HTTP 宿主联调完成。
 
+### 完整 Docker Compose 一键启动
+
+在根目录一条命令启动完整演示栈：
+
+```powershell
+docker compose up -d --build
+```
+
+会启动：
+
+```text
+api        FastAPI，宿主机 8000
+frontend   React 构建产物 + Nginx，宿主机 5174
+qdrant     向量库，宿主机 6333/6334
+redis      短期记忆与缓存，容器内部 6379
+```
+
+访问：
+
+```text
+前端：http://localhost:5174
+API：http://localhost:8000
+Qdrant Dashboard：http://localhost:6333/dashboard
+```
+
+说明：
+
+- 前端 Nginx 将 `/api` 和 `/health` 代理到 `api:8000`，浏览器不需要直连 API 或数据库。
+- API 容器内固定使用 `USE_REAL_ADAPTERS=true`、`VECTOR_STORE_TYPE=qdrant`、
+  `REDIS_ENABLED=true`，SQLite 数据持久化到 `api_data` 卷。
+- Qdrant 数据使用 `qdrant_data` 卷，Redis 数据使用 `redis_data` 卷。
+- 默认读取本机 `.env` 中的 `LLM_PROVIDER`/`LLM_API_KEY` 用于变量替换；没有 `.env` 时
+  使用 Mock。需要强制离线演示时可以执行：
+
+```powershell
+$env:LLM_PROVIDER = "mock"
+docker compose up -d --build
+```
+
+- 端口可通过 `API_PORT`、`FRONTEND_PORT`、`QDRANT_HTTP_PORT`、`QDRANT_GRPC_PORT` 覆盖。
+- 独立 MCP Server 服务不包含在此 Compose 中，仍是可选的单独进程。
+- 停止：
+
+```powershell
+docker compose down
+```
+
+- 如需清空持久化数据卷（会删除本地 SQLite/Qdrant/Redis 数据）：
+
+```powershell
+docker compose down -v
+```
+
+详细说明见 [Docker Compose 文档](docs/docker-compose.md)。
+
 安全检查流程：
 
 ```text
@@ -887,7 +942,7 @@ tests/regression/test_phase1_phase2_compatibility.py
 当前实际结果：
 
 ```text
-350 passed, 1 skipped, 2 warnings
+353 passed, 1 skipped, 2 warnings
 ```
 
 warning 来自第三方 FastAPI/Starlette TestClient 对 httpx 的弃用提示，以及 Qdrant 测试中
@@ -898,7 +953,7 @@ warning 来自第三方 FastAPI/Starlette TestClient 对 httpx 的弃用提示�
 ```powershell
 $env:RUN_REDIS_INTEGRATION = "1"
 .\.venv\Scripts\python.exe -m pytest -q
-# 351 passed, 2 warnings
+# 354 passed, 2 warnings
 ```
 
 真实 LLM 测试不需要 API Key：新增测试使用 `httpx.MockTransport` 验证 HTTP 协议、
@@ -1039,6 +1094,7 @@ backend
   - pytest（含真实 Redis 集成测试）
   - regression
   - ruff
+  - docker compose config
 
 frontend
   - Node 22
@@ -1055,6 +1111,7 @@ CI 不需要 `.env`、真实 LLM Key 或 Docker；后端测试使用 Mock LLM �
 - [最终架构与 10 张流程图](docs/architecture.md)
 - [离线评估说明](docs/evaluation.md)
 - [最新离线评估报告](docs/evaluation-report.md)
+- [完整 Docker Compose](docs/docker-compose.md)
 - [阶段七架构](docs/phase-7-architecture.md)
 - [阶段七验收](docs/phase-7-acceptance.md)
 - [API](docs/api.md)

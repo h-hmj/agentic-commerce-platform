@@ -14,7 +14,8 @@ WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
 
-RUN pip install --no-cache-dir .
+# Include the optional Qdrant adapter so the full Compose stack can select it.
+RUN pip install --no-cache-dir ".[qdrant]"
 
 COPY .env.example ./
 

@@ -47,6 +47,25 @@ py -3.12 -m venv .venv
 powershell -ExecutionPolicy Bypass -File .\scripts\setup_dev.ps1
 ```
 
+## 2.0 完整 Docker Compose
+
+如果只需要演示，不需要本地 Python/Node 环境：
+
+```powershell
+docker compose up -d --build
+```
+
+默认访问：
+
+```text
+前端：http://localhost:5174
+API： http://localhost:8000
+Qdrant Dashboard：http://localhost:6333/dashboard
+```
+
+该命令会启动 API、React 前端、Qdrant 和 Redis，详见
+[Docker Compose 文档](docker-compose.md)。
+
 ## 2.1 React 前端
 
 前端不再是 Streamlit，而是 React + TypeScript + Vite。安装 Node.js 20+ 后：

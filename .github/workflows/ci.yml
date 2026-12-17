@@ -56,6 +56,9 @@ jobs:
       - name: Run Ruff
         run: python -m ruff check src tests migrations
 
+      - name: Validate Docker Compose config
+        run: docker compose config --quiet
+
   frontend:
     name: Frontend lint, tests and build
     runs-on: ubuntu-latest

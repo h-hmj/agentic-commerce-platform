@@ -116,6 +116,22 @@ CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 
 ## 6. 启动
 
+### 6.1 完整 Docker Compose（推荐演示）
+
+```powershell
+docker compose up -d --build
+```
+
+访问：
+
+```text
+http://localhost:5174
+```
+
+容器内 Nginx 会把 `/api` 和 `/health` 代理到 `api:8000`，前端的 API 调用地址不需要改成容器名。
+
+### 6.2 本地开发
+
 后端：
 
 ```powershell
