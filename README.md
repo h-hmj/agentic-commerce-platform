@@ -1,5 +1,7 @@
 # agentic-commerce-platform
 
+[![CI](https://github.com/h-hmj/agentic-commerce-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/h-hmj/agentic-commerce-platform/actions/workflows/ci.yml)
+
 一个面向真实工程能力学习与求职展示的多 Agent 电商平台。当前仓库已经完成：
 
 - **阶段一：工程骨架与基础设施**
@@ -1016,6 +1018,29 @@ npm run build
 ```
 
 详见 [前端文档](docs/frontend.md) 和 [frontend/README.md](frontend/README.md)。
+
+### CI
+
+GitHub Actions 工作流位于 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)，
+在 `push`、`pull_request` 和手动触发时运行两个 job：
+
+```text
+backend
+  - Python 3.12
+  - 启动 Redis 7 服务
+  - pytest（含真实 Redis 集成测试）
+  - regression
+  - ruff
+
+frontend
+  - Node 22
+  - npm ci
+  - npm run lint
+  - npm run test
+  - npm run build
+```
+
+CI 不需要 `.env`、真实 LLM Key 或 Docker；后端测试使用 Mock LLM 和 Qdrant 内存模式。
 
 ### 文档地图
 
