@@ -45,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\preflight.ps1
 ```
 
 ```text
-348 passed, 1 skipped, 2 warnings in 14.92s
+350 passed, 1 skipped, 2 warnings in 19.27s
 ```
 
 ```powershell
@@ -64,7 +64,7 @@ $env:RUN_REDIS_INTEGRATION = "1"
 ```
 
 ```text
-349 passed, 2 warnings (with real Redis)
+351 passed, 2 warnings (with real Redis)
 ```
 
 ## 3. Ruff
@@ -84,7 +84,7 @@ All checks passed!
 ```
 
 ```text
-total=4 passed=4 failed=0
+total=12 passed=12 failed=0
 ```
 
 阶段五/六指标保留；评估仍是离线工程评估，不是线上 LLM 质量评估。

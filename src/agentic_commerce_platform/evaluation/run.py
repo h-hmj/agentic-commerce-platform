@@ -4,18 +4,31 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 
+from agentic_commerce_platform.evaluation.report import render_markdown
 from agentic_commerce_platform.evaluation.runner import EvaluationRunner
 from agentic_commerce_platform.settings import Settings
 
 
 def main() -> int:
-    """Run evaluation and print a serializable JSON summary."""
+    """Run evaluation and print JSON or Markdown."""
     parser = argparse.ArgumentParser(description="Run offline Agent evaluation")
     parser.add_argument(
         "--dataset",
         default=None,
         help="Optional evaluation JSON path; defaults to EVALUATION_DATASET_PATH.",
+    )
+    parser.add_argument(
+        "--format",
+        choices=("json", "markdown"),
+        default="json",
+        help="Output format; default json.",
+    )
+    parser.add_argument(
+        "--output",
+        default=None,
+        help="Optional output file; prints to stdout when omitted.",
     )
     args = parser.parse_args()
     settings = Settings(
@@ -33,7 +46,20 @@ def main() -> int:
         dataset_path=args.dataset,
         settings=settings,
     ).run()
-    print(json.dumps(summary.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    if args.format == "markdown":
+        rendered = render_markdown(summary)
+    else:
+        rendered = json.dumps(
+            summary.model_dump(mode="json"),
+            ensure_ascii=False,
+            indent=2,
+        )
+    if args.output:
+        output_path = Path(args.output)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(rendered + "\n", encoding="utf-8")
+    else:
+        print(rendered)
     return 0 if summary.failed == 0 else 1
 
 

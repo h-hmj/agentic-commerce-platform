@@ -8,6 +8,8 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from agentic_commerce_platform.api.app import create_app
+from agentic_commerce_platform.evaluation import run as evaluation_run
+from agentic_commerce_platform.evaluation.report import render_markdown
 from agentic_commerce_platform.evaluation.runner import EvaluationRunner
 from agentic_commerce_platform.settings import Settings
 
@@ -27,9 +29,9 @@ def test_offline_evaluation_runner_emits_metrics(tmp_path) -> None:
     )
     summary = EvaluationRunner(settings=settings).run()
 
-    assert summary.total == 4
+    assert summary.total == 12
     assert summary.failed == 0
-    assert summary.passed == 4
+    assert summary.passed == 12
     metric_names = {metric.name for metric in summary.metrics}
     assert {
         "workflow_success_rate",
@@ -41,6 +43,12 @@ def test_offline_evaluation_runner_emits_metrics(tmp_path) -> None:
         "trace_completeness_rate",
         "sensitive_data_leak_rate",
         "average_latency_ms",
+        "retrieval_hit_rate",
+        "retrieval_source_match_rate",
+        "price_constraint_pass_rate",
+        "product_count_accuracy_rate",
+        "workflow_status_match_rate",
+        "tool_call_success_rate",
         "approval_required_rate",
         "approval_success_rate",
         "approval_rejection_rate",
@@ -53,6 +61,58 @@ def test_offline_evaluation_runner_emits_metrics(tmp_path) -> None:
         "human_intervention_trace_completeness_rate",
     } == metric_names
     json.dumps(summary.model_dump(mode="json"))
+
+    hitl_case = next(
+        result for result in summary.results if result.case_id == "hitl_demo_high_risk"
+    )
+    assert hitl_case.checks["approval_required"]
+    assert hitl_case.checks["workflow_status_match"]
+    assert hitl_case.approval_status == "pending"
+    approval_metric = next(
+        metric for metric in summary.metrics if metric.name == "approval_required_rate"
+    )
+    assert approval_metric.numerator == 1
+    assert approval_metric.denominator == 12
+
+
+def test_markdown_report_renders_metrics_and_cases() -> None:
+    """The report format is readable without a frontend dashboard."""
+    settings = Settings(
+        _env_file=None,
+        app_env="test",
+        log_level="ERROR",
+        llm_provider="mock",
+        use_real_adapters=False,
+        redis_enabled=False,
+        evaluation_dataset_path="tests/fixtures/evaluation_cases.json",
+    )
+    summary = EvaluationRunner(settings=settings).run()
+    report = render_markdown(summary)
+
+    assert "# 离线评估报告" in report
+    assert "| retrieval_hit_rate |" in report
+    assert "| hitl_demo_high_risk |" in report
+    assert "| python_budget_100 |" in report
+    assert "12" in report
+    assert "不是线上真实 LLM 质量评估" in report
+
+
+def test_evaluation_cli_can_write_markdown(tmp_path, monkeypatch) -> None:
+    """The CLI remains JSON by default but can emit a committed report file."""
+    output = tmp_path / "evaluation-report.md"
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "evaluation.run",
+            "--format",
+            "markdown",
+            "--output",
+            str(output),
+        ],
+    )
+    assert evaluation_run.main() == 0
+    assert output.exists()
+    assert output.read_text(encoding="utf-8").startswith("# 离线评估报告")
 
 
 def test_evaluation_failure_sample_has_reason(tmp_path) -> None:

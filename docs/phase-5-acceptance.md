@@ -73,7 +73,7 @@ All checks passed!
 实际结果：
 
 ```text
-total=4 passed=4 failed=0
+total=12 passed=12 failed=0
 workflow_success_rate=1.0
 valid_schema_rate=1.0
 inventory_constraint_pass_rate=1.0
@@ -82,7 +82,9 @@ hallucinated_product_rate=0.0
 fallback_correctness_rate=1.0
 trace_completeness_rate=1.0
 sensitive_data_leak_rate=0.0
-average_latency_ms≈10-14（随机器调度变化）
+retrieval_hit_rate=1.0
+price_constraint_pass_rate=1.0
+average_latency_ms（随机器调度变化）
 ```
 
 这是离线 Mock/内存工程评估，不是线上 LLM 质量评估。

@@ -11,7 +11,7 @@
 - Tool 超时、只读工具有限重试、Agent 超时和 Workflow 总超时。
 - 降级标记 `degraded`、warning、data_source 的一致性。
 - Trace 的重试、安全事件、降级和 error_code 字段。
-- 离线、可序列化的自动评估模块和四个固定样例。
+- 离线、可序列化的自动评估模块，当前包含 12 个固定样例。
 - 健康检查扩展。
 - 最小 Dockerfile、`.dockerignore`、配置和文档。
 
@@ -223,7 +223,15 @@ tests/fixtures/evaluation_cases.json
 | fallback_correctness_rate | `degraded` 与预期降级状态一致的比例 |
 | trace_completeness_rate | trace ID 可读且核心生命周期字段完整的比例 |
 | sensitive_data_leak_rate | 响应/Trace 命中敏感值模式的比例，越低越好 |
+| retrieval_hit_rate | 非空预期用例中实际返回至少一个商品的比例 |
+| retrieval_source_match_rate | 检索来源与预期一致的比例 |
+| price_constraint_pass_rate | 价格过滤用例中商品均满足价格区间的比例 |
+| product_count_accuracy_rate | 返回商品数量与预期一致的比例 |
+| workflow_status_match_rate | 工作流状态与显式预期一致的比例 |
+| tool_call_success_rate | Trace 中工具调用状态为 success 的比例 |
 | average_latency_ms | 工作流响应平均延迟 |
+
+扩展权重、HITL 高风险的说明见 [评估说明](evaluation.md)。
 
 评估结果可序列化为 `EvaluationSummary`，失败样本必须输出 reasons。
 

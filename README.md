@@ -212,6 +212,10 @@ LLM_TIMEOUT_SECONDS=20
 # 离线评估（默认 Mock + 内存适配器）
 .\.venv\Scripts\python.exe -m agentic_commerce_platform.evaluation.run
 
+# 生成 Markdown 评估报告
+.\.venv\Scripts\python.exe -m agentic_commerce_platform.evaluation.run `
+  --format markdown --output docs/evaluation-report.md
+
 # 启动服务
 .\.venv\Scripts\python.exe -m uvicorn agentic_commerce_platform.api.app:app --host 127.0.0.1 --port 8012
 
@@ -247,8 +251,12 @@ docker run --rm -p 8000:8000 agentic-commerce-platform:phase7
 评估指标包括 `workflow_success_rate`、`valid_schema_rate`、
 `inventory_constraint_pass_rate`、`unauthorized_tool_call_rate`、
 `hallucinated_product_rate`、`fallback_correctness_rate`、
-`trace_completeness_rate`、`sensitive_data_leak_rate` 和
-`average_latency_ms`。这是离线工程评估，不是在线 LLM 质量评估。
+`trace_completeness_rate`、`sensitive_data_leak_rate`、`average_latency_ms`，
+以及新增的 `retrieval_hit_rate`、`retrieval_source_match_rate`、
+`price_constraint_pass_rate`、`product_count_accuracy_rate`、
+`workflow_status_match_rate`、`tool_call_success_rate`。当前 12 个用例全部通过，
+支持 `--format markdown` 输出可读报告。这是离线工程评估，不是在线 LLM 质量评估；
+详见 [评估说明](docs/evaluation.md)。
 
 ## 阶段六 MCP 与 HITL 快速开始
 
@@ -879,7 +887,7 @@ tests/regression/test_phase1_phase2_compatibility.py
 当前实际结果：
 
 ```text
-348 passed, 1 skipped, 2 warnings
+350 passed, 1 skipped, 2 warnings
 ```
 
 warning 来自第三方 FastAPI/Starlette TestClient 对 httpx 的弃用提示，以及 Qdrant 测试中
@@ -890,7 +898,7 @@ warning 来自第三方 FastAPI/Starlette TestClient 对 httpx 的弃用提示�
 ```powershell
 $env:RUN_REDIS_INTEGRATION = "1"
 .\.venv\Scripts\python.exe -m pytest -q
-# 349 passed, 2 warnings
+# 351 passed, 2 warnings
 ```
 
 真实 LLM 测试不需要 API Key：新增测试使用 `httpx.MockTransport` 验证 HTTP 协议、
@@ -901,7 +909,7 @@ Redis/PostgreSQL/外部向量库，不访问真实 LLM。
 
 ```powershell
 .\.venv\Scripts\python.exe -m agentic_commerce_platform.evaluation.run
-# total=4 passed=4 failed=0
+# total=12 passed=12 failed=0
 ```
 
 ## 阶段七最终交付
@@ -1045,6 +1053,8 @@ CI 不需要 `.env`、真实 LLM Key 或 Docker；后端测试使用 Mock LLM �
 ### 文档地图
 
 - [最终架构与 10 张流程图](docs/architecture.md)
+- [离线评估说明](docs/evaluation.md)
+- [最新离线评估报告](docs/evaluation-report.md)
 - [阶段七架构](docs/phase-7-architecture.md)
 - [阶段七验收](docs/phase-7-acceptance.md)
 - [API](docs/api.md)

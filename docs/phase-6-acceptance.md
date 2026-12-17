@@ -128,15 +128,15 @@ STRUCTURED_OK True
 实际结果：
 
 ```text
-total=4 passed=4 failed=0
+total=12 passed=12 failed=0
 ```
 
-阶段五指标全部保留且为 1.0 / 0.0（越低越好项）。
+阶段五指标全部保留；新增检索、价格约束、商品数量、工作流状态和工具调用指标。
 
 阶段六指标：
 
 ```text
-approval_required_rate=0.0
+approval_required_rate=0.0833
 approval_success_rate=1.0
 approval_rejection_rate=1.0
 expired_approval_rate=1.0
@@ -150,9 +150,9 @@ human_intervention_trace_completeness_rate=1.0
 
 说明：
 
-- 固定工作流数据集没有强制高风险营销样例，所以 approval_required_rate 为 0；
-  审批审批器/API 由独立离线 probe 覆盖。
-- 这是工程正确性评估，不是线上 LLM 质量评估。
+- 扩展数据集包含 `hitl_demo_high_risk` 用例，因此 approval_required_rate 为 1/12；
+  审批审批器/API 仍由独立离线 probe 覆盖。
+- 这是工程正确性评估，不是线上 LLM 质量评估。完整说明见 [evaluation.md](evaluation.md)。
 
 ## 6. 真实 API 验证
 

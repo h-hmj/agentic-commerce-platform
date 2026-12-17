@@ -127,6 +127,54 @@ class EvaluationRunner:
                 1 for result in results if result.checks.get("no_sensitive_leak")
             ),
         }
+        expected_non_empty = [case for case in cases if not case.expect_empty]
+        retrieval_hits = sum(
+            1
+            for case, result in zip(cases, results, strict=True)
+            if not case.expect_empty and result.product_ids
+        )
+        price_cases = [
+            (case, result)
+            for case, result in zip(cases, results, strict=True)
+            if case.min_price is not None or case.max_price is not None
+        ]
+        price_passed = sum(
+            1
+            for _, result in price_cases
+            if result.checks.get("price_constraint")
+        )
+        retrieval_source_cases = [
+            (case, result)
+            for case, result in zip(cases, results, strict=True)
+            if case.expect_retrieval_source is not None
+        ]
+        retrieval_source_passed = sum(
+            1
+            for _, result in retrieval_source_cases
+            if result.checks.get("retrieval_source_match")
+        )
+        product_count_cases = [
+            (case, result)
+            for case, result in zip(cases, results, strict=True)
+            if case.expect_product_count is not None
+        ]
+        product_count_passed = sum(
+            1
+            for _, result in product_count_cases
+            if result.checks.get("expected_product_count")
+        )
+        status_cases = [
+            (case, result)
+            for case, result in zip(cases, results, strict=True)
+            if case.expect_workflow_status is not None
+        ]
+        status_passed = sum(
+            1 for _, result in status_cases if result.checks.get("workflow_status_match")
+        )
+        tool_call_count = sum(result.tool_call_count for result in results)
+        tool_call_success_count = sum(
+            result.tool_call_success_count for result in results
+        )
         metrics = [
             _rate_metric(
                 "workflow_success_rate",
@@ -188,6 +236,46 @@ class EvaluationRunner:
                 denominator=total,
                 definition="Average workflow response latency in milliseconds.",
             )
+        )
+        metrics.extend(
+            [
+                _rate_metric(
+                    "retrieval_hit_rate",
+                    retrieval_hits,
+                    len(expected_non_empty),
+                    "Non-empty-expected cases that returned at least one product.",
+                ),
+                _rate_metric(
+                    "retrieval_source_match_rate",
+                    retrieval_source_passed,
+                    len(retrieval_source_cases),
+                    "Cases whose retrieval_source matches the expected source.",
+                ),
+                _rate_metric(
+                    "price_constraint_pass_rate",
+                    price_passed,
+                    len(price_cases),
+                    "Price-filtered cases whose products all satisfy the requested interval.",
+                ),
+                _rate_metric(
+                    "product_count_accuracy_rate",
+                    product_count_passed,
+                    len(product_count_cases),
+                    "Cases returning exactly the expected number of products.",
+                ),
+                _rate_metric(
+                    "workflow_status_match_rate",
+                    status_passed,
+                    len(status_cases),
+                    "Cases whose workflow status matches an explicitly expected status.",
+                ),
+                _rate_metric(
+                    "tool_call_success_rate",
+                    tool_call_success_count,
+                    tool_call_count,
+                    "Tool calls that completed with status success across returned traces.",
+                ),
+            ]
         )
         probes = self._run_phase6_probes()
         workflow_cases = len(cases)
@@ -422,6 +510,9 @@ class EvaluationRunner:
                 "context": {
                     "keywords": [case.query] if case.query else [],
                     "category": case.category,
+                    "min_price": case.min_price,
+                    "max_price": case.max_price,
+                    "demo_high_risk": case.demo_high_risk,
                 },
             },
         )
@@ -482,11 +573,26 @@ class EvaluationRunner:
             for call in trace.tool_calls
         )
         known_ids = set(case.allowed_product_ids or _KNOWN_PRODUCT_IDS)
+        price_constraint = all(
+            (case.min_price is None or float(product.price) >= case.min_price)
+            and (case.max_price is None or float(product.price) <= case.max_price)
+            for product in body.products
+        )
+        tool_calls = [
+            call for trace in traces for call in trace.tool_calls
+        ]
+        tool_call_success_count = sum(
+            1 for call in tool_calls if call.status == "success"
+        )
         checks.update(
             {
                 "valid_schema": True,
                 "workflow_success": success == case.expect_success,
+                "workflow_status_match": case.expect_workflow_status is None
+                or body.workflow_status.value == case.expect_workflow_status,
                 "empty_result": (len(product_ids) == 0) == case.expect_empty,
+                "expected_product_count": case.expect_product_count is None
+                or len(product_ids) == case.expect_product_count,
                 "inventory_constraint": all(
                     product.stock > 0 for product in body.products
                 ),
@@ -508,6 +614,9 @@ class EvaluationRunner:
                 "approval_required": body.approval_required
                 == case.expect_approval_required,
                 "approval_required_actual": body.approval_required,
+                "price_constraint": price_constraint,
+                "retrieval_source_match": case.expect_retrieval_source is None
+                or body.retrieval_source == case.expect_retrieval_source,
             }
         )
         for name, passed in checks.items():
@@ -528,6 +637,9 @@ class EvaluationRunner:
             degraded=body.degraded,
             security_blocked=security_blocked,
             approval_status=body.approval_status.value,
+            retrieval_source=body.retrieval_source,
+            tool_call_count=len(tool_calls),
+            tool_call_success_count=tool_call_success_count,
             latency_ms=body.total_latency_ms,
         )
         return result, True
